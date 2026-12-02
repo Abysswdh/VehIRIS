@@ -8,6 +8,7 @@ import { ArrowRight, Check, ChevronDown, ImagePlus, Loader2, ShieldCheck, Upload
 import { PageHeader } from "@/components/ui/PageHeader";
 import { toast } from "@/components/ui/Toaster";
 import { fmt, useI18n } from "@/lib/i18n";
+import { MAX_INSPECTION_PHOTOS, type AiResult } from "@/lib/damage-analysis";
 import type { InspectionType } from "@/lib/mock-data";
 import type { VehicleRecord } from "@/lib/supabase/queries";
 import { createClient } from "@/lib/supabase/client";
@@ -40,6 +41,7 @@ export function NewInspectionView({ vehicles }: { vehicles: VehicleRecord[] }) {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [dragging, setDragging] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
+  const [result, setResult] = useState<(AiResult & { code: string; previews: Record<string, Photo> }) | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const idRef = useRef(0);
   const photosRef = useRef(photos);
@@ -54,10 +56,12 @@ export function NewInspectionView({ vehicles }: { vehicles: VehicleRecord[] }) {
     const list = Array.from(files);
     const valid = list.filter((f) => ACCEPTED.includes(f.type) && f.size <= MAX_BYTES);
     if (valid.length < list.length) toast(t.newInspection.invalidFile, "error");
-    if (!valid.length) return;
+    const room = MAX_INSPECTION_PHOTOS - photos.length;
+    if (valid.length > room) toast(fmt(t.newInspection.photoLimit, { n: MAX_INSPECTION_PHOTOS }), "error");
+    if (room <= 0 || !valid.length) return;
     setPhotos((prev) => [
       ...prev,
-      ...valid.map((f) => ({ id: ++idRef.current, file: f, url: URL.createObjectURL(f), name: f.name })),
+      ...valid.slice(0, room).map((f) => ({ id: ++idRef.current, file: f, url: URL.createObjectURL(f), name: f.name })),
     ]);
   };
 
@@ -126,15 +130,33 @@ export function NewInspectionView({ vehicles }: { vehicles: VehicleRecord[] }) {
         });
       }
 
-      const { error: photoMetaErr } = await supabase
+      const { data: savedPhotos, error: photoMetaErr } = await supabase
         .from("inspection_photos")
-        .insert(uploadedRows);
+        .insert(uploadedRows)
+        .select("id, storage_path");
       if (photoMetaErr) throw new Error(photoMetaErr.message);
 
-      // 3. Trigger AI analysis endpoint (stubbed until AI_SERVICE_URL is configured)
-      await fetch(`/api/inspections/${inspection.id}/analyze`, { method: "POST" });
+      // The inspection is saved even when the model service is unavailable.
+      try {
+        const res = await fetch(`/api/inspections/${inspection.id}/analyze`, { method: "POST" });
+        if (!res.ok) throw new Error("Analysis failed");
+        const payload = (await res.json()) as (AiResult & { mode: "ai" }) | { mode: "stub" };
+        if (payload.mode === "ai") {
+          const photosByPath = new Map(uploadedRows.map((row, i) => [row.storage_path, photos[i]]));
+          const previews: Record<string, Photo> = {};
+          for (const row of savedPhotos ?? []) {
+            const photo = photosByPath.get(row.storage_path);
+            if (photo) previews[row.id] = photo;
+          }
+          setResult({ ...payload, code: inspection.code, previews });
+          setAnalyzing(false);
+          return;
+        }
+        toast(fmt(t.newInspection.savedWithoutAi, { id: inspection.code }));
+      } catch {
+        toast(fmt(t.newInspection.analysisFailed, { id: inspection.code }), "error");
+      }
 
-      toast(fmt(t.newInspection.queued, { id: inspection.code }));
       router.push("/inspections");
       router.refresh();
     } catch (err) {
@@ -142,6 +164,60 @@ export function NewInspectionView({ vehicles }: { vehicles: VehicleRecord[] }) {
       setAnalyzing(false);
     }
   };
+
+  if (result) {
+    return (
+      <>
+        <PageHeader title={t.newInspection.results} subtitle={`${result.code} · ${t.newInspection.hitlBody}`} />
+        <div className="mb-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
+          <span className="text-orange-700">{t.dashboard.scratch}</span>
+          <span className="text-emerald-700">{t.dashboard.dent}</span>
+        </div>
+        <div className="grid gap-5 lg:grid-cols-2">
+          {result.photos.map((p) => {
+            const preview = result.previews[p.id];
+            if (!preview) return null;
+            const findings = result.detections.filter((d) => d.photo_id === p.id);
+            return (
+              <section key={p.id} className="card min-w-0 p-4">
+                <p className="mb-2 break-words font-semibold text-slate-900">{preview.name}</p>
+                <div className="relative overflow-hidden rounded-lg" style={{ aspectRatio: p.width / p.height }}>
+                  <Image src={preview.url} alt={preview.name} fill unoptimized />
+                  <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full"
+                    viewBox="0 0 1 1" preserveAspectRatio="none">
+                    {findings.map((d, index) => {
+                      const color = d.damage_type === "scratch" ? "#f97316" : "#10b981";
+                      const path = d.mask.map((ring) => `M ${ring.map(([x, y]) => `${x} ${y}`).join(" L ")} Z`).join(" ");
+                      return path
+                        ? <path key={index} d={path} fill={color} fillRule="evenodd" fillOpacity={0.45}
+                            stroke={color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+                        : <rect key={index} x={d.bbox.x / p.width} y={d.bbox.y / p.height}
+                            width={d.bbox.w / p.width} height={d.bbox.h / p.height} fill="none"
+                            stroke={color} strokeWidth={2} vectorEffect="non-scaling-stroke" />;
+                    })}
+                  </svg>
+                </div>
+                {findings.length ? (
+                  <ul className="mt-3 space-y-1 pl-4 text-sm text-slate-700">
+                    {findings.map((d, index) => (
+                      <li key={index} className="list-disc">
+                        {d.damage_type === "scratch" ? t.dashboard.scratch : t.dashboard.dent}
+                        {" · "}{Math.round(d.confidence * 100)}%
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="mt-3 text-sm text-slate-600">{t.newInspection.noFindings}</p>}
+              </section>
+            );
+          })}
+        </div>
+        <button type="button" className="btn-primary mt-5"
+          onClick={() => { router.push("/inspections"); router.refresh(); }}>
+          {t.newInspection.viewHistory}
+        </button>
+      </>
+    );
+  }
 
   const steps = [t.newInspection.step1, t.newInspection.step2, t.newInspection.step3];
 

@@ -22,7 +22,7 @@
 - **New Inspection & Photo Upload** — Select a fleet vehicle, record pre-rental or return details, drag-and-drop vehicle photos directly to private Supabase Storage, and trigger the analysis pipeline.
 - **Inspection History & CSV Export** — Search by code/vehicle/plate, filter by month or status (`pending` / `completed`), and export filtered records to CSV.
 - **Inspector Authentication & Profile** — Email/password auth via Supabase Auth, protected routes via Next.js 16 `proxy.ts`, persistent inspector profiles & notification preferences, and English / Indonesian (`EN` / `ID`) language switching.
-- **Pluggable AI Service Hook** — Ready to connect an external vision model (hosted online or running locally) via a single `AI_SERVICE_URL` environment variable.
+- **Pluggable AI Service Hook** — Ready to connect an external vision model (hosted online or running locally) via `AI_SERVICE_URL` and a shared `AI_SERVICE_TOKEN`. Includes an optional Python inference service.
 
 ---
 
@@ -58,7 +58,8 @@ NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_your_key_here
 
 # Optional: external AI damage-detection service
-# AI_SERVICE_URL=http://localhost:8000
+# AI_SERVICE_URL=http://127.0.0.1:8000
+# AI_SERVICE_TOKEN=replace-with-a-long-random-token
 ```
 
 ### 4. Run Locally
@@ -73,31 +74,11 @@ Open [http://localhost:3000](http://localhost:3000) and sign in with your Supaba
 
 ## Connecting the AI Service (Optional)
 
-When `AI_SERVICE_URL` is set, `POST /api/inspections/[id]/analyze` generates short-lived signed URLs for the inspection's uploaded photos and sends them to `POST ${AI_SERVICE_URL}/analyze`:
+If `AI_SERVICE_URL` is unset, inspectors can still save an inspection and its photos. The UI reports that AI is not connected.
 
-```json
-{
-  "inspectionId": "uuid",
-  "photos": [{ "id": "uuid", "url": "https://..." }]
-}
-```
+When it is configured, the authenticated Next.js route signs the private photo URLs and calls the Python service. The Python service uses the trained CarDD checkpoint to find scratches and dents from the full photo, then returns boxes, scores, and normalized mask polygons. The web app stores the findings as `flagged` in Supabase and overlays the masks on the result screen. The polygons are saved alongside the box coordinates in the existing JSON column (`damage_findings.bbox.mask`), so this integration does not need a schema migration.
 
-Expected response:
-
-```json
-{
-  "detections": [
-    {
-      "photo_id": "uuid",
-      "damage_type": "scratch",
-      "confidence": 0.91,
-      "bbox": { "x": 120, "y": 80, "w": 200, "h": 95 }
-    }
-  ]
-}
-```
-
-Returned detections are automatically stored in `public.damage_findings` as `flagged` for inspector review. When `AI_SERVICE_URL` is unset, the route acts as a no-op stub so uploads and database persistence still work end-to-end.
+See **[AI service setup](ai-service/README.md)** for local and Vercel Preview instructions. Keep the `.pt` file on the AI service host; the Git repository and browser do not need a copy.
 
 ---
 
@@ -108,5 +89,5 @@ Returned detections are automatically stored in `public.damage_findings` as `fla
 3. In **Project Settings → Environment Variables**, add:
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-   - *(Optional, later)* `AI_SERVICE_URL`
+   - *(Optional)* `AI_SERVICE_URL` and `AI_SERVICE_TOKEN`
 4. Click **Deploy**.
