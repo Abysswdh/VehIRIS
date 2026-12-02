@@ -35,7 +35,7 @@ export function NewInspectionView({ vehicles }: { vehicles: VehicleRecord[] }) {
   const router = useRouter();
   const { profile } = useUserProfile();
 
-  const [vehicleId, setVehicleId] = useState(vehicles[0]?.id ?? "");
+  const [vehicleId, setVehicleId] = useState("");
   const [date, setDate] = useState(currentLocalDateTime);
   const [type, setType] = useState<InspectionType>("return");
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -146,8 +146,11 @@ export function NewInspectionView({ vehicles }: { vehicles: VehicleRecord[] }) {
 
       // Reset the form: Next.js keeps this page's state alive between navigations.
       clearAll();
+      setVehicleId("");
+      setDate(currentLocalDateTime());
       setAnalyzing(false);
       router.push(`/inspections/${inspection.code}`);
+      router.refresh();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to save inspection", "error");
       setAnalyzing(false);
