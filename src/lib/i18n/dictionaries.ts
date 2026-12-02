@@ -268,12 +268,9 @@ const en = {
     compactSub: "Show more rows with reduced spacing.",
   },
   notifications: {
-    n1: "VH-2048 has 2 AI-flagged issues awaiting review",
-    n2: "Report for VH-2047 was generated",
-    n3: "VH-2045 inspection is pending verification",
-    t1: "5 min ago",
-    t2: "1 hour ago",
-    t3: "Yesterday",
+    flagged: "{code} has {n} AI-flagged issue(s) awaiting review",
+    pending: "{code} inspection is pending verification",
+    completed: "Report for {code} was generated",
   },
 };
 
@@ -550,12 +547,9 @@ const id: Dictionary = {
     compactSub: "Tampilkan lebih banyak baris dengan jarak lebih rapat.",
   },
   notifications: {
-    n1: "VH-2048 memiliki 2 temuan AI yang menunggu tinjauan",
-    n2: "Laporan untuk VH-2047 telah dibuat",
-    n3: "Inspeksi VH-2045 menunggu verifikasi",
-    t1: "5 menit lalu",
-    t2: "1 jam lalu",
-    t3: "Kemarin",
+    flagged: "{code} memiliki {n} temuan AI menunggu tinjauan",
+    pending: "Inspeksi {code} menunggu verifikasi",
+    completed: "Laporan untuk {code} telah dibuat",
   },
 };
 
