@@ -10,19 +10,24 @@
   <strong>Vehicle Image Recognition and Inspection System</strong>
 </p>
 
+<p align="center">
+  Version 1.0.0 · Universitas Bina Nusantara Malang (Group 1 · School of Computer Science)
+</p>
+
 ---
 
 ## Overview
 
-**VehIRIS** is a web application for rental vehicle operations to manage pre-rental and return inspections, upload multi-angle vehicle photos, track AI-flagged scratches and dents with human-in-the-loop (HITL) verification, and export inspection reports.
+**VehIRIS** is an AI-assisted vehicle inspection platform built to help rental operations detect exterior scratches and dents, verify findings through a Human-in-the-Loop (HITL) workflow, and generate digital inspection reports.
 
 ### Key Features
 
-- **Operations Dashboard** — Live KPIs (fleet size, inspections today, detected damage, completed reports), 7-day / 4-week activity chart, scratch vs. dent breakdown, and recent inspections.
-- **New Inspection & Photo Upload** — Select a fleet vehicle, record pre-rental or return details, drag-and-drop vehicle photos directly to private Supabase Storage, and trigger the analysis pipeline.
-- **Inspection History & CSV Export** — Search by code/vehicle/plate, filter by month or status (`pending` / `completed`), and export filtered records to CSV.
-- **Inspector Authentication & Profile** — Email/password auth via Supabase Auth, protected routes via Next.js 16 `proxy.ts`, persistent inspector profiles & notification preferences, and English / Indonesian (`EN` / `ID`) language switching.
-- **Pluggable AI Service Hook** — Ready to connect an external vision model (hosted online or running locally) via `AI_SERVICE_URL` and a shared `AI_SERVICE_TOKEN`. Includes an optional Python inference service.
+- **Operations Dashboard** — Live KPIs (fleet size, monthly additions, inspections today, pending reviews, detected damage, completed reports), 7-day / 4-week activity chart, scratch vs. dent breakdown, recent inspections, and live header notifications.
+- **New Inspection & Photo Upload** — Select a registered fleet vehicle, record pre-rental or return details, upload up to 8 vehicle photos to private Supabase Storage, and trigger YOLO11 segmentation analysis.
+- **HITL Inspection Review (`/inspections/[code]`)** — View saved photos with numbered AI polygon overlays, toggle between **AI Overlay** and **Original** photo, confirm/dismiss/reclassify findings, trace missed scratches or dents with **freehand lasso manual annotation**, complete reports, and export branded PDFs.
+- **Fleet Management (`/vehicles`) & Inspection History (`/inspections`)** — Add/edit/delete rental vehicles, search and filter inspections by month or status, and export both History and Fleet lists to **CSV** or **PDF**.
+- **Inspector Auth & Profile Settings** — Supabase Auth email/password login, Next.js 16 `proxy.ts` route protection, password updates, notification & workspace preferences, English / Indonesian (`EN` / `ID`) localization, and an in-app **About** page.
+- **Pluggable YOLO11 AI Backend** — FastAPI + Ultralytics YOLO11 segmentation service (`ai-service/`) connected via `AI_SERVICE_URL` and `AI_SERVICE_TOKEN` (runs locally or hosted on Hugging Face Spaces).
 
 ---
 
@@ -31,6 +36,7 @@
 - **Framework:** Next.js 16 (App Router, Turbopack), React 19, TypeScript
 - **Styling:** Tailwind CSS v4, Lucide Icons
 - **Backend & Database:** Supabase (PostgreSQL, Row-Level Security, Auth, Private Storage)
+- **AI Inference:** Python 3.12, FastAPI, Ultralytics YOLO11 Segmentation (`vehiris_yolo11s_seg.pt`)
 
 ---
 
@@ -46,7 +52,7 @@ npm install
 
 1. Create a project in [Supabase](https://supabase.com/dashboard).
 2. Open **SQL Editor → New query**, paste and run [`supabase/schema.sql`](./supabase/schema.sql).
-3. *(Optional)* Run [`supabase/seed.sql`](./supabase/seed.sql) in SQL Editor to populate sample vehicles, inspections, and findings.
+3. *(Optional)* Run [`supabase/seed.sql`](./supabase/seed.sql) to populate sample data, or [`supabase/cleanup.sql`](./supabase/cleanup.sql) to reset tables for a fresh simulation.
 4. Go to **Authentication → Users → Add user** and create an inspector account (check **Auto Confirm User**).
 
 ### 3. Configure Environment Variables
@@ -76,9 +82,9 @@ Open [http://localhost:3000](http://localhost:3000) and sign in with your Supaba
 
 If `AI_SERVICE_URL` is unset, inspectors can still save an inspection and its photos. The UI reports that AI is not connected.
 
-When it is configured, the authenticated Next.js route signs the private photo URLs and calls the Python service. The Python service uses the trained CarDD checkpoint to find scratches and dents from the full photo, then returns boxes, scores, and normalized mask polygons. The web app stores the findings as `flagged` in Supabase and overlays the masks on the result screen. The polygons are saved alongside the box coordinates in the existing JSON column (`damage_findings.bbox.mask`), so this integration does not need a schema migration.
+When configured, the authenticated Next.js route signs the private photo URLs and calls the Python service. The Python service runs the trained CarDD YOLO11 segmentation checkpoint to detect scratches and dents and returns bounding boxes, confidence scores, and normalized mask polygons stored in `damage_findings.bbox`.
 
-See **[AI service setup](ai-service/README.md)** for local and Vercel Preview instructions. Keep the `.pt` file on the AI service host; the Git repository and browser do not need a copy.
+See **[AI service setup](ai-service/README.md)** for local and hosted setup instructions.
 
 ---
 
@@ -87,7 +93,32 @@ See **[AI service setup](ai-service/README.md)** for local and Vercel Preview in
 1. Push this repository to GitHub (`.env.local` is gitignored and will not be committed).
 2. Import the repository at [vercel.com/new](https://vercel.com/new).
 3. In **Project Settings → Environment Variables**, add:
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-   - *(Optional)* `AI_SERVICE_URL` and `AI_SERVICE_TOKEN`
+   - `NEXT_PUBLIC_SUPABASE_URL` *(Config)*
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` *(Config)*
+   - `AI_SERVICE_URL` *(Secret, optional)*
+   - `AI_SERVICE_TOKEN` *(Secret, optional)*
 4. Click **Deploy**.
+
+---
+
+## Development Team
+
+| Name | GitHub |
+|---|---|
+| Putra Abyasa Wedha | [@Abysswdh](https://github.com/Abysswdh) |
+| Stella Olivia Setiadi | [@stellaollie](https://github.com/stellaollie) |
+| Arga Surya Dharma | [@argasurya02](https://github.com/argasurya02) |
+| Ricky Satria Ardana | [@RickySAT](https://github.com/RickySAT) |
+| Eoghan David Candra | [@DDDDAVED](https://github.com/DDDDAVED) |
+
+---
+
+<p align="center">
+  <img alt="BINUS University School of Computer Science" src="./public/brand/binus-socs.png" height="64" />
+</p>
+
+<p align="center">
+  <strong>Universitas Bina Nusantara Malang</strong><br />
+  Group 1 · School of Computer Science<br />
+  <sub>© 2026 VehIRIS. All rights reserved.</sub>
+</p>
