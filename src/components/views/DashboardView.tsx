@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import clsx from "clsx";
-import { ArrowRight, CarFront, FileText, Plus, ScanLine, TriangleAlert, ChevronDown } from "lucide-react";
+import { ArrowRight, CarFront, FileText, ScanLine, TriangleAlert, ChevronDown } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCard } from "@/components/ui/StatCard";
 import { FindingsPill, useTypeLabel } from "@/components/ui/Badges";
@@ -20,12 +20,6 @@ export function DashboardView({ data }: { data: DashboardData }) {
       <PageHeader
         title={t.dashboard.title}
         subtitle={t.dashboard.sub}
-        action={
-          <Link href="/inspections/new" id="new-inspection-cta" className="btn-primary h-12 px-6 self-start sm:self-auto">
-            <Plus className="size-4" strokeWidth={2.5} />
-            {t.nav.newInspection}
-          </Link>
-        }
       />
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:gap-5">

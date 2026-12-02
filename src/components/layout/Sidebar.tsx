@@ -3,14 +3,13 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import clsx from "clsx";
-import { CarFront, Clock3, LayoutGrid, LogOut, ScanLine, UserRound, X } from "lucide-react";
+import { CarFront, Clock3, LayoutGrid, LogOut, Plus, UserRound, X } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { useI18n } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/client";
 
 export const navItems = [
   { href: "/dashboard", key: "dashboard", icon: LayoutGrid },
-  { href: "/inspections/new", key: "newInspection", icon: ScanLine },
   { href: "/inspections", key: "history", icon: Clock3 },
   { href: "/vehicles", key: "vehicles", icon: CarFront },
   { href: "/profile", key: "profile", icon: UserRound },
@@ -70,8 +69,23 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
         <div className="mx-6 h-px bg-white/[0.08]" />
 
-        {/* Navigation */}
-        <nav className="scroll-thin flex-1 overflow-y-auto px-4 pt-6">
+        {/* Primary CTA + Navigation */}
+        <div className="px-4 pt-5">
+          <Link
+            href="/inspections/new"
+            id="sidebar-new-inspection"
+            onClick={onClose}
+            className={clsx(
+              "btn-primary h-11 w-full justify-center text-sm font-bold",
+              pathname === "/inspections/new" && "ring-2 ring-brand-400/50",
+            )}
+          >
+            <Plus className="size-4" strokeWidth={2.5} />
+            {t.nav.newInspection}
+          </Link>
+        </div>
+
+        <nav className="scroll-thin flex-1 overflow-y-auto px-4 pt-5">
           <p className="px-3 pb-3 text-[10px] font-semibold tracking-[0.12em] text-slate-500 uppercase">{t.common.workspace}</p>
           <ul className="space-y-1.5">
             {navItems.map(({ href, key, icon: Icon }) => {

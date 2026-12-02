@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type PointerEvent } from "react";
 import clsx from "clsx";
-import { ArrowLeft, Check, CheckCircle2, FileDown, Loader2, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Eye, EyeOff, FileDown, Loader2, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pill, StatusPill, useTypeLabel } from "@/components/ui/Badges";
 import { toast } from "@/components/ui/Toaster";
@@ -30,8 +30,14 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
   const [status, setStatus] = useState(data.status);
   const [busy, setBusy] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [showOverlay, setShowOverlay] = useState(true);
   const [drawPhotoId, setDrawPhotoId] = useState<string | null>(null);
   const [drawType, setDrawType] = useState<"scratch" | "dent">("scratch");
+  const [pendingMark, setPendingMark] = useState<{
+    photoId: string;
+    bbox: { x: number; y: number; w: number; h: number };
+    mask: Mask;
+  } | null>(null);
 
   const locked = status === "completed";
   const pending = findings.filter((f) => f.reviewStatus === "flagged").length;
@@ -53,11 +59,20 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
     setFindings((prev) => prev.map((f) => (f.id === id ? { ...f, reviewStatus: next } : f)));
   };
 
-  const addManualFinding = async (
-    photoId: string,
-    bbox: { x: number; y: number; w: number; h: number },
-    mask: Mask,
-  ) => {
+  const changeDamageType = async (id: string, nextType: "scratch" | "dent") => {
+    setBusy(id);
+    const { error } = await createClient()
+      .from("damage_findings")
+      .update({ damage_type: nextType })
+      .eq("id", id);
+    setBusy(null);
+    if (error) return toast(error.message, "error");
+    setFindings((prev) => prev.map((f) => (f.id === id ? { ...f, damageType: nextType } : f)));
+  };
+
+  const savePendingMark = async () => {
+    if (!pendingMark) return;
+    const { photoId, bbox, mask } = pendingMark;
     setBusy("add-manual");
     const { data: created, error } = await createClient()
       .from("damage_findings")
@@ -89,6 +104,7 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
     };
     setFindings((prev) => [...prev, next]);
     setActiveId(created.id);
+    setPendingMark(null);
     setDrawPhotoId(null);
     toast(t.detail.manualAdded);
     router.refresh();
@@ -168,7 +184,22 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
               >
                 {idx + 1}
               </span>
-              <span className="font-semibold text-slate-800">{damageLabel(f.damageType)}</span>
+              {!locked && (f.damageType === "scratch" || f.damageType === "dent") ? (
+                <button
+                  type="button"
+                  disabled={busy === f.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    changeDamageType(f.id, f.damageType === "scratch" ? "dent" : "scratch");
+                  }}
+                  title="Switch Scratch / Dent"
+                  className="rounded-md border border-line bg-white px-2 py-0.5 text-xs font-semibold text-slate-800 transition hover:border-slate-300 hover:bg-slate-50"
+                >
+                  {damageLabel(f.damageType)}
+                </button>
+              ) : (
+                <span className="font-semibold text-slate-800">{damageLabel(f.damageType)}</span>
+              )}
               {f.confidence !== null ? (
                 <span className="text-xs font-medium text-slate-500 tabular-nums">{Math.round(f.confidence * 100)}%</span>
               ) : (
@@ -439,9 +470,37 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
         </section>
       </div>
 
-      <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
-        <span style={{ color: COLORS.scratch }}>■ {t.dashboard.scratch}</span>
-        <span style={{ color: COLORS.dent }}>■ {t.dashboard.dent}</span>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
+          <span style={{ color: COLORS.scratch }}>■ {t.dashboard.scratch}</span>
+          <span style={{ color: COLORS.dent }}>■ {t.dashboard.dent}</span>
+        </div>
+
+        {/* Overlay vs Original photo toggle (works on both pending and completed history) */}
+        {data.photos.length > 0 && (
+          <div className="inline-flex rounded-xl border border-line bg-white p-1 text-xs font-semibold shadow-sm print:hidden">
+            <button
+              type="button"
+              onClick={() => setShowOverlay(true)}
+              className={clsx(
+                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition",
+                showOverlay ? "bg-ink-900 text-white" : "text-slate-600 hover:text-slate-900",
+              )}
+            >
+              <Eye className="size-3.5" /> {t.detail.viewOverlay}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowOverlay(false)}
+              className={clsx(
+                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition",
+                !showOverlay ? "bg-ink-900 text-white" : "text-slate-600 hover:text-slate-900",
+              )}
+            >
+              <EyeOff className="size-3.5" /> {t.detail.viewOriginal}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Photos with AI overlays */}
@@ -452,6 +511,7 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
           {data.photos.map((p) => {
             const items = findings.filter((f) => f.photoId === p.id);
             const isDrawing = drawPhotoId === p.id;
+            const photoDraft = pendingMark?.photoId === p.id ? pendingMark : null;
             return (
               <section key={p.id} className="card min-w-0 p-4 print:break-inside-avoid">
                 <div className="mb-2 flex items-center justify-between gap-2">
@@ -460,7 +520,16 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
                     <button
                       type="button"
                       disabled={busy === "add-manual"}
-                      onClick={() => setDrawPhotoId(isDrawing ? null : p.id)}
+                      onClick={() => {
+                        if (isDrawing) {
+                          setDrawPhotoId(null);
+                          setPendingMark(null);
+                        } else {
+                          setShowOverlay(true);
+                          setPendingMark(null);
+                          setDrawPhotoId(p.id);
+                        }
+                      }}
                       className={clsx(
                         "inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition print:hidden",
                         isDrawing
@@ -495,7 +564,30 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
                         </button>
                       ))}
                     </div>
-                    <span className="text-[11px] font-medium text-slate-600">{t.detail.drawHint}</span>
+
+                    {photoDraft ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busy === "add-manual"}
+                          onClick={() => setPendingMark(null)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 font-semibold text-slate-600 hover:bg-slate-100"
+                        >
+                          <RotateCcw className="size-3.5" /> {t.detail.redraw}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy === "add-manual"}
+                          onClick={savePendingMark}
+                          className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-1 font-semibold text-white hover:bg-brand-700"
+                        >
+                          {busy === "add-manual" ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+                          {t.detail.saveFinding}
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] font-medium text-slate-600">{t.detail.drawHint}</span>
+                    )}
                   </div>
                 )}
 
@@ -504,9 +596,11 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
                   name={p.name}
                   findings={items}
                   activeId={activeId}
+                  showOverlay={showOverlay}
                   onSelect={(id) => setActiveId((prev) => (prev === id ? null : id))}
-                  drawingType={isDrawing && !locked ? drawType : null}
-                  onDrawComplete={(bbox, mask) => addManualFinding(p.id, bbox, mask)}
+                  drawingType={isDrawing && !locked && !photoDraft ? drawType : null}
+                  pendingMask={photoDraft ? { type: drawType, mask: photoDraft.mask } : null}
+                  onDrawComplete={(bbox, mask) => setPendingMark({ photoId: p.id, bbox, mask })}
                 />
                 {items.length ? findingList(items) : <p className="mt-3 text-sm text-slate-500">{t.detail.noFindings}</p>}
               </section>
@@ -583,16 +677,20 @@ function PhotoOverlay({
   name,
   findings,
   activeId,
+  showOverlay,
   onSelect,
   drawingType,
+  pendingMask,
   onDrawComplete,
 }: {
   url: string;
   name: string;
   findings: DetailFinding[];
   activeId: string | null;
+  showOverlay: boolean;
   onSelect: (id: string) => void;
   drawingType: "scratch" | "dent" | null;
+  pendingMask: { type: "scratch" | "dent"; mask: Mask } | null;
   onDrawComplete: (bbox: { x: number; y: number; w: number; h: number }, mask: Mask) => void;
 }) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -681,7 +779,15 @@ function PhotoOverlay({
         className="block h-auto w-full select-none"
         onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
       />
-      <svg aria-hidden="true" viewBox="0 0 1 1" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 1 1"
+        preserveAspectRatio="none"
+        className={clsx(
+          "pointer-events-none absolute inset-0 h-full w-full",
+          !showOverlay && "hidden print:block",
+        )}
+      >
         {findings
           .filter((f) => f.reviewStatus !== "dismissed" || f.id === activeId)
           .map((f) => {
@@ -723,6 +829,18 @@ function PhotoOverlay({
             return null;
           })}
 
+        {/* Pending traced polygon awaiting Save / Redraw */}
+        {pendingMask && (
+          <path
+            d={pendingMask.mask.map((ring) => `M ${ring.map(([x, y]) => `${x} ${y}`).join(" L ")} Z`).join(" ")}
+            fill={COLORS[pendingMask.type]}
+            fillOpacity={0.45}
+            stroke="#ffffff"
+            strokeWidth={2.5}
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
+
         {/* Live freehand lasso preview while drawing */}
         {stroke.length >= 2 && drawingType && (
           <path
@@ -738,7 +856,9 @@ function PhotoOverlay({
       </svg>
 
       {/* Numbered pins matching the list rows below */}
-      {!drawingType &&
+      {showOverlay &&
+        !drawingType &&
+        !pendingMask &&
         findings.map((f, idx) => {
           if (f.reviewStatus === "dismissed" && f.id !== activeId) return null;
           const center = findingCenter(f, size);
