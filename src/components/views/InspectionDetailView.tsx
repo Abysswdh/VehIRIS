@@ -278,28 +278,27 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
         <ArrowLeft className="size-4" /> {t.detail.back}
       </Link>
 
-      {/* Print-only branded VehIRIS report header & metadata */}
+      {/* Print-only branded VehIRIS report header & metadata (clean white) */}
       <div className="hidden print:block">
-        <div className="overflow-hidden rounded-2xl border border-ink-900">
-          <div className="h-1.5 bg-brand-600" />
-          <div className="flex items-center justify-between gap-6 bg-ink-900 px-6 py-5 text-white">
+        <div className="border-b-2 border-brand-600 pb-4">
+          <div className="flex items-start justify-between gap-6 bg-white">
             <div>
               {/* Plain <img> (eager) so the logo loads before print even inside hidden print:block */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/logo-mark-white.png" alt="VehIRIS" className="h-8 w-auto" />
-              <p className="mt-1.5 text-xs font-medium text-slate-300">
+              <img src="/brand/logo-mark.png" alt="VehIRIS" className="h-8 w-auto" />
+              <p className="mt-1.5 text-xs font-medium text-slate-600">
                 {t.common.fullTagline}
               </p>
-              <p className="mt-0.5 text-xs text-slate-400">{profile.company}</p>
+              <p className="mt-0.5 text-xs text-slate-500">{profile.company}</p>
             </div>
             <div className="text-right">
-              <p className="text-xs font-semibold text-brand-400">
+              <p className="text-xs font-semibold text-brand-600">
                 {t.detail.pdfEyebrow}
               </p>
-              <p className="mt-1 text-2xl font-extrabold tracking-tight text-white">{data.code}</p>
+              <p className="mt-0.5 text-2xl font-extrabold tracking-tight text-slate-900">{data.code}</p>
               <div className="mt-1.5 flex items-center justify-end gap-2">
                 <StatusPill status={status} />
-                <span className="text-[11px] text-slate-400">
+                <span className="text-xs text-slate-500">
                   {formatShortDate(data.date, locale)}
                 </span>
               </div>

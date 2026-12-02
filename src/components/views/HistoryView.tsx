@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import clsx from "clsx";
-import { CalendarDays, ChevronDown, Download, Filter, Search } from "lucide-react";
+import { CalendarDays, ChevronDown, Download, FileDown, Filter, Search } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCard } from "@/components/ui/StatCard";
 import { FindingsText, StatusPill, useTypeLabel } from "@/components/ui/Badges";
 import { toast } from "@/components/ui/Toaster";
+import { useUserProfile } from "@/components/providers/ProfileProvider";
 import { fmt, useI18n } from "@/lib/i18n";
 import { formatMonth, formatShortDate } from "@/lib/mock-data";
 import type { HistoryData, InspectionRecord } from "@/lib/supabase/queries";
@@ -35,6 +36,7 @@ function HistoryContent({
   totals: HistoryData["totals"];
 }) {
   const { t, locale } = useI18n();
+  const { profile } = useUserProfile();
   const typeLabel = useTypeLabel();
   const [query, setQuery] = useState(initialQuery);
   const [month, setMonth] = useState("all");
@@ -62,13 +64,43 @@ function HistoryContent({
     toast(t.history.exported);
   };
 
+  const exportPdf = () => {
+    const prevTitle = document.title;
+    const today = new Date().toISOString().slice(0, 10);
+    document.title = `VehIRIS_Inspection-History_${today}`;
+    const restore = () => {
+      document.title = prevTitle;
+      window.removeEventListener("afterprint", restore);
+    };
+    window.addEventListener("afterprint", restore);
+    window.print();
+  };
+
   const selectCls = "field appearance-none pr-10 pl-10";
 
   return (
     <>
-      <PageHeader title={t.history.title} subtitle={t.history.sub} />
+      {/* Print-only white header */}
+      <div className="mb-5 hidden border-b-2 border-brand-600 pb-4 print:block">
+        <div className="flex items-start justify-between gap-6">
+          <div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/logo-mark.png" alt="VehIRIS" className="h-7 w-auto" />
+            <p className="mt-1 text-xs text-slate-600">{t.common.fullTagline}</p>
+            <p className="text-xs text-slate-500">{profile.company}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-sm font-bold text-slate-900">{t.history.pdfReportTitle}</p>
+            <p className="mt-0.5 text-xs text-slate-500">{fmt(t.history.showing, { n: rows.length, total: totals.total })}</p>
+          </div>
+        </div>
+      </div>
 
-      <section className="grid grid-cols-2 gap-4 xl:grid-cols-4 xl:gap-5">
+      <div className="print:hidden">
+        <PageHeader title={t.history.title} subtitle={t.history.sub} />
+      </div>
+
+      <section className="grid grid-cols-2 gap-4 xl:grid-cols-4 xl:gap-5 print:grid-cols-4">
         <StatCard size="md" label={t.history.total} value={totals.total} />
         <StatCard size="md" label={t.history.completed} value={totals.completed} delay={60} />
         <StatCard size="md" label={t.history.pending} value={totals.pending} delay={120} />
@@ -76,7 +108,7 @@ function HistoryContent({
       </section>
 
       {/* Filters */}
-      <section className="card mt-5 grid animate-slide-up grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.6fr)_1fr_1fr_auto]">
+      <section className="card mt-5 grid animate-slide-up grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_1fr_1fr_auto_auto] print:hidden">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />
           <input
@@ -107,8 +139,11 @@ function HistoryContent({
           </select>
           <ChevronDown className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-slate-400" />
         </div>
-        <button id="export-csv" type="button" onClick={exportCsv} className="btn-outline h-[46px] px-5">
+        <button id="export-csv" type="button" onClick={exportCsv} className="btn-outline h-[46px] px-4">
           <Download className="size-4" /> {t.history.export}
+        </button>
+        <button id="export-history-pdf" type="button" onClick={exportPdf} className="btn-outline h-[46px] px-4">
+          <FileDown className="size-4" /> {t.history.exportPdf}
         </button>
       </section>
 
@@ -127,7 +162,7 @@ function HistoryContent({
                 <th className="px-4 py-3">{t.history.colType}</th>
                 <th className="px-4 py-3">{t.history.colFindings}</th>
                 <th className="px-4 py-3">{t.history.colStatus}</th>
-                <th className="rounded-r-xl px-4 py-3"><span className="sr-only">Action</span></th>
+                <th className="rounded-r-xl px-4 py-3 print:hidden"><span className="sr-only">Action</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -139,7 +174,7 @@ function HistoryContent({
                   <td className="px-4 py-3 text-slate-500">{typeLabel(r.type)}</td>
                   <td className="px-4 py-3"><FindingsText count={r.findings} /></td>
                   <td className="px-4 py-3"><StatusPill status={r.status} className="min-w-[84px]" /></td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-4 py-3 text-right print:hidden">
                     <Link href={`/inspections/${r.id}`} className="btn-outline px-4 py-1.5">{t.common.view}</Link>
                   </td>
                 </tr>

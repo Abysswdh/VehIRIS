@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import clsx from "clsx";
-import { Bell, Check, LayoutGrid, Loader2, Lock, ShieldCheck, UserRound } from "lucide-react";
+import { Bell, Check, ExternalLink, Info, LayoutGrid, Loader2, Lock, ShieldCheck, UserRound } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { Toggle } from "@/components/ui/Toggle";
@@ -12,11 +12,19 @@ import { initials, type Preferences } from "@/lib/app-state";
 import { createClient } from "@/lib/supabase/client";
 import { useUserProfile } from "@/components/providers/ProfileProvider";
 
+const TEAM_MEMBERS = [
+  { name: "Putra Abyasa Wedha", handle: "Abysswdh", url: "https://github.com/Abysswdh" },
+  { name: "Stella Olivia Setiadi", handle: "stellaollie", url: "https://github.com/stellaollie" },
+  { name: "Arga Surya Dharma", handle: "argasurya02", url: "https://github.com/argasurya02" },
+  { name: "Ricky Satria Ardana", handle: "RickySAT", url: "https://github.com/RickySAT" },
+  { name: "Eoghan David Candra", handle: "DDDDAVED", url: "https://github.com/DDDDAVED" },
+] as const;
+
 export function ProfileView() {
   const { t } = useI18n();
   const { profile, saveProfile, savePreferences } = useUserProfile();
   const prefs = profile.preferences;
-  const [tab, setTab] = useState<"personal" | "security" | "notifications" | "preferences">("personal");
+  const [tab, setTab] = useState<"personal" | "security" | "notifications" | "preferences" | "about">("personal");
   const [saving, setSaving] = useState(false);
   const [updatingPw, setUpdatingPw] = useState(false);
   const [newPassword, setNewPassword] = useState("");
@@ -27,6 +35,7 @@ export function ProfileView() {
     { key: "security", label: t.profile.tabSecurity, icon: Lock },
     { key: "notifications", label: t.profile.tabNotifications, icon: Bell },
     { key: "preferences", label: t.profile.tabPreferences, icon: LayoutGrid },
+    { key: "about", label: t.profile.tabAbout, icon: Info },
   ] as const;
 
   const onSaveProfile = async (e: FormEvent<HTMLFormElement>) => {
@@ -239,6 +248,64 @@ export function ProfileView() {
                     onChange={(v) => togglePref("compactTables", v)}
                   />
                 </div>
+              </div>
+            </section>
+          )}
+          {tab === "about" && (
+            <section className="card animate-slide-up p-6 sm:p-8">
+              {/* Centered VehIRIS logo + full title */}
+              <div className="flex flex-col items-center text-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/brand/logo-mark.png" alt="VehIRIS" className="h-11 w-auto" />
+                <p className="mt-2.5 text-sm font-semibold text-slate-700">
+                  {t.common.fullTagline}
+                </p>
+                <span className="mt-2 inline-flex items-center rounded-full bg-slate-100 px-3 py-0.5 text-xs font-semibold text-slate-600">
+                  {t.profile.aboutVersion} 1.0.0
+                </span>
+                <p className="mt-4 max-w-xl text-sm leading-relaxed text-slate-500">
+                  {t.profile.aboutDesc}
+                </p>
+              </div>
+
+              <div className="my-6 h-px bg-line" />
+
+              {/* Team members + GitHub links */}
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">{t.profile.aboutTeam}</h2>
+                <ul className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {TEAM_MEMBERS.map((m) => (
+                    <li key={m.handle}>
+                      <a
+                        href={m.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center justify-between gap-3 rounded-xl border border-line bg-slate-50/60 px-4 py-3 transition hover:border-brand-200 hover:bg-brand-50/40"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-slate-900">{m.name}</p>
+                          <p className="truncate text-xs text-slate-500">github.com/{m.handle}</p>
+                        </div>
+                        <ExternalLink className="size-4 shrink-0 text-slate-400" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="my-6 h-px bg-line" />
+
+              {/* BINUS Malang + Copyright */}
+              <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
+                <div className="flex items-center gap-4">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/brand/binus-socs.png" alt="BINUS University School of Computer Science" className="h-14 w-auto" />
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">{t.profile.aboutInstitution}</p>
+                    <p className="text-xs text-slate-500">{t.profile.aboutGroup}</p>
+                  </div>
+                </div>
+                <p className="text-xs text-slate-400">{t.profile.aboutCopyright}</p>
               </div>
             </section>
           )}

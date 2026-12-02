@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { CarFront, Check, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { CarFront, Check, Download, FileDown, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { toast } from "@/components/ui/Toaster";
+import { useUserProfile } from "@/components/providers/ProfileProvider";
 import { fmt, useI18n } from "@/lib/i18n";
 import { formatShortDate } from "@/lib/mock-data";
 import { createClient } from "@/lib/supabase/client";
@@ -13,6 +14,7 @@ import type { VehicleWithStats } from "@/lib/supabase/queries";
 
 export function VehiclesView({ initialVehicles }: { initialVehicles: VehicleWithStats[] }) {
   const { t, locale } = useI18n();
+  const { profile } = useUserProfile();
   const router = useRouter();
   const [vehicles, setVehicles] = useState(initialVehicles);
   const [query, setQuery] = useState("");
@@ -115,12 +117,55 @@ export function VehiclesView({ initialVehicles }: { initialVehicles: VehicleWith
     router.refresh();
   };
 
+  const exportCsv = () => {
+    const header = ["Model", "License Plate", "Inspections", "Last Inspection"];
+    const lines = filtered.map((v) =>
+      [v.model, v.plate, v.inspectionCount, v.lastInspectionCode ?? "-"].join(","),
+    );
+    const blob = new Blob([[header.join(","), ...lines].join("\n")], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `VehIRIS_Fleet-Vehicles_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast(t.vehicles.exported);
+  };
+
+  const exportPdf = () => {
+    const prevTitle = document.title;
+    document.title = `VehIRIS_Fleet-Vehicles_${new Date().toISOString().slice(0, 10)}`;
+    const restore = () => {
+      document.title = prevTitle;
+      window.removeEventListener("afterprint", restore);
+    };
+    window.addEventListener("afterprint", restore);
+    window.print();
+  };
+
   return (
     <>
-      <PageHeader title={t.vehicles.title} subtitle={t.vehicles.sub} />
+      {/* Print-only white header */}
+      <div className="mb-5 hidden border-b-2 border-brand-600 pb-4 print:block">
+        <div className="flex items-start justify-between gap-6">
+          <div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/logo-mark.png" alt="VehIRIS" className="h-7 w-auto" />
+            <p className="mt-1 text-xs text-slate-600">{t.common.fullTagline}</p>
+            <p className="text-xs text-slate-500">{profile.company}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-sm font-bold text-slate-900">{t.vehicles.pdfReportTitle}</p>
+            <p className="mt-0.5 text-xs text-slate-500">{fmt(t.vehicles.count, { n: filtered.length })}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="print:hidden">
+        <PageHeader title={t.vehicles.title} subtitle={t.vehicles.sub} />
+      </div>
 
       {/* Add vehicle form */}
-      <form onSubmit={handleAdd} className="card animate-slide-up p-5 sm:p-6">
+      <form onSubmit={handleAdd} className="card animate-slide-up p-5 sm:p-6 print:hidden">
         <h2 className="text-base font-bold text-slate-900">{t.vehicles.addTitle}</h2>
         <p className="mt-1 text-xs text-slate-500">{t.vehicles.addSub}</p>
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]">
@@ -156,15 +201,23 @@ export function VehiclesView({ initialVehicles }: { initialVehicles: VehicleWith
             <h2 className="text-lg font-bold text-slate-900">{t.vehicles.fleetTitle}</h2>
             <p className="mt-0.5 text-xs text-slate-500">{fmt(t.vehicles.count, { n: vehicles.length })}</p>
           </div>
-          <div className="relative w-full sm:max-w-xs">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t.vehicles.searchPh}
-              className="field border-transparent bg-canvas pl-10"
-            />
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <div className="relative w-full sm:w-56">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t.vehicles.searchPh}
+                className="field border-transparent bg-canvas pl-10"
+              />
+            </div>
+            <button type="button" onClick={exportCsv} className="btn-outline h-[46px] px-4">
+              <Download className="size-4" /> {t.vehicles.exportCsv}
+            </button>
+            <button type="button" onClick={exportPdf} className="btn-outline h-[46px] px-4">
+              <FileDown className="size-4" /> {t.vehicles.exportPdf}
+            </button>
           </div>
         </div>
 
@@ -186,7 +239,7 @@ export function VehiclesView({ initialVehicles }: { initialVehicles: VehicleWith
                   <th className="px-4 py-3">{t.vehicles.colPlate}</th>
                   <th className="px-4 py-3">{t.vehicles.colInspections}</th>
                   <th className="px-4 py-3">{t.vehicles.colLastCheck}</th>
-                  <th className="rounded-r-xl px-4 py-3 text-right"><span className="sr-only">Actions</span></th>
+                  <th className="rounded-r-xl px-4 py-3 text-right print:hidden"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -237,7 +290,7 @@ export function VehiclesView({ initialVehicles }: { initialVehicles: VehicleWith
                           "-"
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-4 py-3 text-right print:hidden">
                         <div className="inline-flex items-center gap-1.5">
                           {isEditing ? (
                             <>

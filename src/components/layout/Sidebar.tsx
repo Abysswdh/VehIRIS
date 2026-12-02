@@ -7,6 +7,7 @@ import { CarFront, Clock3, LayoutGrid, LogOut, Plus, UserRound, X } from "lucide
 import { Logo } from "@/components/brand/Logo";
 import { useI18n } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/client";
+import { useUserProfile } from "@/components/providers/ProfileProvider";
 
 export const navItems = [
   { href: "/dashboard", key: "dashboard", icon: LayoutGrid },
@@ -24,6 +25,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { t } = useI18n();
+  const { profile } = useUserProfile();
 
   const signOut = async () => {
     const supabase = createClient();
@@ -128,8 +130,8 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         <div className="px-6 pb-6">
           <div className="h-px bg-white/[0.08]" />
           <div className="py-5">
-            <p className="text-[10px] font-semibold tracking-[0.12em] text-slate-500 uppercase">{t.common.vehirisWorkspace}</p>
-            <p className="mt-1.5 text-[13px] font-medium text-slate-200">{t.common.rentalOperations}</p>
+            <p className="text-[11px] font-medium text-slate-400">{t.common.vehirisWorkspace}</p>
+            <p className="mt-1 truncate text-[13px] font-semibold text-slate-100">{profile.company || t.common.rentalOperations}</p>
           </div>
           <div className="h-px bg-white/[0.08]" />
           <button
