@@ -7,7 +7,7 @@ import { ArrowRight, CarFront, FileText, Plus, ScanLine, TriangleAlert, ChevronD
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCard } from "@/components/ui/StatCard";
 import { FindingsPill, useTypeLabel } from "@/components/ui/Badges";
-import { useI18n } from "@/lib/i18n";
+import { fmt, useI18n } from "@/lib/i18n";
 import { formatShortDate } from "@/lib/mock-data";
 import type { DashboardData, InspectionRecord } from "@/lib/supabase/queries";
 import { useClickOutside } from "@/lib/use-click-outside";
@@ -29,10 +29,37 @@ export function DashboardView({ data }: { data: DashboardData }) {
       />
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:gap-5">
-        <StatCard icon={CarFront} label={t.dashboard.totalVehicles} value={data.stats.totalVehicles} hint={t.dashboard.totalVehiclesHint} hintTone="positive" delay={0} />
-        <StatCard icon={ScanLine} label={t.dashboard.inspectionsToday} value={data.stats.inspectionsToday} hint={t.dashboard.inspectionsTodayHint} delay={60} />
-        <StatCard icon={TriangleAlert} iconTone="red" label={t.dashboard.damageDetected} value={data.stats.damageDetected} hint={t.dashboard.damageDetectedHint} delay={120} />
-        <StatCard icon={FileText} label={t.dashboard.reportsGenerated} value={data.stats.reportsGenerated} hint={t.dashboard.reportsGeneratedHint} hintTone="positive" delay={180} />
+        <StatCard
+          icon={CarFront}
+          label={t.dashboard.totalVehicles}
+          value={data.stats.totalVehicles}
+          hint={fmt(t.dashboard.totalVehiclesHint, { n: data.stats.vehiclesThisMonth })}
+          hintTone={data.stats.vehiclesThisMonth > 0 ? "positive" : undefined}
+          delay={0}
+        />
+        <StatCard
+          icon={ScanLine}
+          label={t.dashboard.inspectionsToday}
+          value={data.stats.inspectionsToday}
+          hint={fmt(t.dashboard.inspectionsTodayHint, { n: data.stats.pendingReviews })}
+          delay={60}
+        />
+        <StatCard
+          icon={TriangleAlert}
+          iconTone="red"
+          label={t.dashboard.damageDetected}
+          value={data.stats.damageDetected}
+          hint={fmt(t.dashboard.damageDetectedHint, { n: data.stats.affectedVehicles })}
+          delay={120}
+        />
+        <StatCard
+          icon={FileText}
+          label={t.dashboard.reportsGenerated}
+          value={data.stats.reportsGenerated}
+          hint={fmt(t.dashboard.reportsGeneratedHint, { n: data.stats.reportsThisWeek })}
+          hintTone={data.stats.reportsThisWeek > 0 ? "positive" : undefined}
+          delay={180}
+        />
       </section>
 
       <section className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -144,7 +171,7 @@ function DamageBreakdown({ breakdown }: { breakdown: DashboardData["damageBreakd
       <h2 className="text-base font-bold text-slate-900 sm:text-lg">{t.dashboard.breakdown}</h2>
       <p className="mt-1 text-xs text-slate-500">{t.dashboard.breakdownSub}</p>
 
-      <div className="mt-8 flex h-2.5 w-full origin-left animate-grow-x gap-1 overflow-hidden" style={{ animationDelay: "300ms" }}>
+      <div className="mt-8 flex h-2.5 w-full origin-left animate-grow-x gap-1 overflow-hidden rounded-full bg-slate-100" style={{ animationDelay: "300ms" }}>
         {rows.map((r) => (
           <div key={r.label} className={clsx("h-full rounded-full", r.color)} style={{ width: `${r.value}%` }} />
         ))}
@@ -183,32 +210,36 @@ function RecentInspections({ rows }: { rows: InspectionRecord[] }) {
         </Link>
       </div>
 
-      <div className="scroll-thin -mx-5 mt-5 overflow-x-auto sm:-mx-6">
-        <table className="w-full min-w-[640px] text-sm">
-          <tbody className="divide-y divide-line border-t border-line">
-            {rows.map((r) => (
-              <tr key={r.id} className="transition-colors hover:bg-slate-50/70">
-                <td className="py-3.5 pl-5 font-bold text-slate-900 sm:pl-6">{r.id}</td>
-                <td className="py-3.5 text-slate-700">{r.vehicle}</td>
-                <td className="py-3.5 text-slate-500">{formatShortDate(r.date, locale)}</td>
-                <td className="py-3.5 text-slate-500">{typeLabel(r.type)}</td>
-                <td className="py-3.5">
-                  <FindingsPill count={r.findings} />
-                </td>
-                <td className="py-3.5 pr-5 text-right sm:pr-6">
-                  <Link
-                    href={`/inspections/${r.id}`}
-                    className="group inline-flex items-center gap-1 text-xs font-bold text-brand-600 hover:text-brand-700"
-                  >
-                    {t.common.view}
-                    <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
-                  </Link>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {rows.length === 0 ? (
+        <p className="mt-5 border-t border-line pt-6 text-center text-sm text-slate-500">{t.dashboard.emptyRecent}</p>
+      ) : (
+        <div className="scroll-thin -mx-5 mt-5 overflow-x-auto sm:-mx-6">
+          <table className="w-full min-w-[640px] text-sm">
+            <tbody className="divide-y divide-line border-t border-line">
+              {rows.map((r) => (
+                <tr key={r.id} className="transition-colors hover:bg-slate-50/70">
+                  <td className="py-3.5 pl-5 font-bold text-slate-900 sm:pl-6">{r.id}</td>
+                  <td className="py-3.5 text-slate-700">{r.vehicle}</td>
+                  <td className="py-3.5 text-slate-500">{formatShortDate(r.date, locale)}</td>
+                  <td className="py-3.5 text-slate-500">{typeLabel(r.type)}</td>
+                  <td className="py-3.5">
+                    <FindingsPill count={r.findings} />
+                  </td>
+                  <td className="py-3.5 pr-5 text-right sm:pr-6">
+                    <Link
+                      href={`/inspections/${r.id}`}
+                      className="group inline-flex items-center gap-1 text-xs font-bold text-brand-600 hover:text-brand-700"
+                    >
+                      {t.common.view}
+                      <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

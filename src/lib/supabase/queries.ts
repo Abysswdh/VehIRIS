@@ -9,9 +9,13 @@ export interface InspectionRecord extends Inspection {
 export interface DashboardData {
   stats: {
     totalVehicles: number;
+    vehiclesThisMonth: number;
     inspectionsToday: number;
+    pendingReviews: number;
     damageDetected: number;
+    affectedVehicles: number;
     reportsGenerated: number;
+    reportsThisWeek: number;
   };
   activity: {
     week: { key: "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"; value: number }[];
@@ -257,24 +261,39 @@ export async function getDashboardData(): Promise<DashboardData> {
   const supabase = await createClient();
 
   const [vehiclesRes, inspectionsRes, findingsRes] = await Promise.all([
-    supabase.from("vehicles").select("id", { count: "exact", head: true }),
+    supabase.from("vehicles").select("id, created_at"),
     supabase
       .from("inspections")
-      .select("id, code, inspected_at, type, status, vehicles(model, plate), damage_findings(id, damage_type, review_status)")
+      .select("id, code, vehicle_id, inspected_at, type, status, vehicles(model, plate), damage_findings(id, damage_type, review_status)")
       .order("inspected_at", { ascending: false }),
     supabase
       .from("damage_findings")
-      .select("damage_type, review_status")
+      .select("inspection_id, damage_type, review_status")
       .neq("review_status", "dismissed"),
   ]);
 
-  const rows = (inspectionsRes.data ?? []) as unknown as RawInspectionRow[];
+  const vehicleRows = vehiclesRes.data ?? [];
+  const rows = (inspectionsRes.data ?? []) as unknown as (RawInspectionRow & { vehicle_id: string })[];
   const inspections = rows.map(mapInspection);
   const findings = findingsRes.data ?? [];
 
-  const todayPrefix = toLocalIso(new Date().toISOString()).slice(0, 10);
+  const nowIso = toLocalIso(new Date().toISOString());
+  const todayPrefix = nowIso.slice(0, 10);
+  const monthPrefix = nowIso.slice(0, 7);
+  const weekAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+
+  const vehiclesThisMonth = vehicleRows.filter((v) => toLocalIso(v.created_at).startsWith(monthPrefix)).length;
   const inspectionsToday = inspections.filter((i) => i.date.startsWith(todayPrefix)).length;
+  const pendingReviews = inspections.filter((i) => i.status === "pending").length;
   const reportsGenerated = inspections.filter((i) => i.status === "completed").length;
+  const reportsThisWeek = rows.filter(
+    (r) => r.status === "completed" && new Date(r.inspected_at).getTime() >= weekAgoMs,
+  ).length;
+
+  const vehicleByInspection = new Map(rows.map((r) => [r.id, r.vehicle_id]));
+  const affectedVehicles = new Set(
+    findings.map((f) => vehicleByInspection.get(f.inspection_id)).filter(Boolean),
+  ).size;
 
   // Weekly activity (mon..sun) over the 7-day window ending at the latest inspection date (or today).
   const dayKeys = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
@@ -311,10 +330,14 @@ export async function getDashboardData(): Promise<DashboardData> {
 
   return {
     stats: {
-      totalVehicles: vehiclesRes.count ?? 0,
+      totalVehicles: vehicleRows.length,
+      vehiclesThisMonth,
       inspectionsToday,
+      pendingReviews,
       damageDetected: findings.length,
+      affectedVehicles,
       reportsGenerated,
+      reportsThisWeek,
     },
     activity: {
       week: weekOrder.map((key) => ({ key, value: weekCounts[key] })),
