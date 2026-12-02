@@ -2,29 +2,34 @@
 
 import { useState, type FormEvent } from "react";
 import clsx from "clsx";
-import { Bell, Check, LayoutGrid, Lock, ShieldCheck, UserRound } from "lucide-react";
+import { Bell, Check, LayoutGrid, Loader2, Lock, ShieldCheck, UserRound } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { Toggle } from "@/components/ui/Toggle";
 import { toast } from "@/components/ui/Toaster";
 import { useI18n } from "@/lib/i18n";
-import { initials } from "@/lib/app-state";
+import { initials, type Preferences } from "@/lib/app-state";
+import { createClient } from "@/lib/supabase/client";
 import { useUserProfile } from "@/components/providers/ProfileProvider";
 
 export function ProfileView() {
   const { t } = useI18n();
   const { profile, saveProfile, savePreferences } = useUserProfile();
   const prefs = profile.preferences;
-  const [tab, setTab] = useState("personal");
+  const [tab, setTab] = useState<"personal" | "security" | "notifications" | "preferences">("personal");
   const [saving, setSaving] = useState(false);
+  const [updatingPw, setUpdatingPw] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   const tabs = [
     { key: "personal", label: t.profile.tabPersonal, icon: UserRound },
     { key: "security", label: t.profile.tabSecurity, icon: Lock },
     { key: "notifications", label: t.profile.tabNotifications, icon: Bell },
     { key: "preferences", label: t.profile.tabPreferences, icon: LayoutGrid },
-  ];
+  ] as const;
 
-  const onSave = async (e: FormEvent<HTMLFormElement>) => {
+  const onSaveProfile = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setSaving(true);
     const f = new FormData(e.currentTarget);
@@ -40,19 +45,39 @@ export function ProfileView() {
     else toast(t.common.saved);
   };
 
+  const onUpdatePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 8) return toast(t.profile.passwordShort, "error");
+    if (newPassword !== confirmPassword) return toast(t.profile.passwordMismatch, "error");
+
+    setUpdatingPw(true);
+    const { error } = await createClient().auth.updateUser({ password: newPassword });
+    setUpdatingPw(false);
+    if (error) return toast(error.message, "error");
+
+    setNewPassword("");
+    setConfirmPassword("");
+    toast(t.profile.passwordUpdated);
+  };
+
+  const togglePref = async (key: keyof Preferences, value: boolean) => {
+    const err = await savePreferences({ ...prefs, [key]: value });
+    if (err) toast(err, "error");
+  };
+
   return (
     <>
       <PageHeader title={t.profile.title} subtitle={t.profile.sub} />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
-        {/* Profile card */}
+        {/* Profile sidebar card */}
         <aside className="card h-fit animate-slide-up p-6">
           <div className="flex flex-col items-center text-center">
             <span className="grid size-24 place-items-center rounded-full bg-brand-50 text-3xl font-bold text-brand-600 ring-8 ring-brand-50/50">
               {initials(profile.fullName)}
             </span>
             <p className="mt-4 text-lg font-bold text-slate-900">{profile.fullName.split(" ").slice(0, 2).join(" ")}</p>
-            <p className="text-xs text-slate-500">{t.common.vehicleInspector}</p>
+            <p className="text-xs text-slate-500">{profile.role || t.common.vehicleInspector}</p>
           </div>
           <div className="my-5 h-px bg-line" />
           <nav className="space-y-1">
@@ -80,60 +105,143 @@ export function ProfileView() {
           </div>
         </aside>
 
+        {/* Active tab panel */}
         <div className="flex flex-col gap-5">
-          {/* Personal information */}
-          <form key={profile.email + profile.fullName} onSubmit={onSave} className="card animate-slide-up p-5 sm:p-6" style={{ animationDelay: "60ms" }}>
-            <h2 className="text-lg font-bold text-slate-900">{t.profile.personal}</h2>
-            <p className="mt-1 text-xs text-slate-500">{t.profile.personalSub}</p>
-            <div className="my-5 h-px bg-line" />
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-              {[
-                { name: "fullName", label: t.profile.fullName, value: profile.fullName },
-                { name: "email", label: t.profile.email, value: profile.email, type: "email", disabled: true },
-                { name: "role", label: t.profile.role, value: profile.role },
-                { name: "company", label: t.profile.company, value: profile.company },
-              ].map((f) => (
-                <div key={f.name}>
-                  <label htmlFor={`profile-${f.name}`} className="field-label">{f.label}</label>
+          {tab === "personal" && (
+            <form key={profile.email + profile.fullName} onSubmit={onSaveProfile} className="card animate-slide-up p-5 sm:p-6">
+              <h2 className="text-lg font-bold text-slate-900">{t.profile.personal}</h2>
+              <p className="mt-1 text-xs text-slate-500">{t.profile.personalSub}</p>
+              <div className="my-5 h-px bg-line" />
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                {[
+                  { name: "fullName", label: t.profile.fullName, value: profile.fullName },
+                  { name: "email", label: t.profile.email, value: profile.email, type: "email", disabled: true },
+                  { name: "role", label: t.profile.role, value: profile.role },
+                  { name: "company", label: t.profile.company, value: profile.company },
+                ].map((f) => (
+                  <div key={f.name}>
+                    <label htmlFor={`profile-${f.name}`} className="field-label">{f.label}</label>
+                    <input
+                      id={`profile-${f.name}`}
+                      name={f.name}
+                      type={f.type ?? "text"}
+                      defaultValue={f.value}
+                      disabled={f.disabled}
+                      className={clsx("field", f.disabled && "cursor-not-allowed bg-slate-50 text-slate-500")}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="mt-7 flex justify-end">
+                <button id="save-profile" type="submit" disabled={saving} className="btn-primary h-11 px-6">
+                  {saving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" strokeWidth={2.5} />}
+                  {t.common.saveChanges}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {tab === "security" && (
+            <form onSubmit={onUpdatePassword} className="card animate-slide-up p-5 sm:p-6">
+              <h2 className="text-lg font-bold text-slate-900">{t.profile.security}</h2>
+              <p className="mt-1 text-xs text-slate-500">{t.profile.securitySub}</p>
+              <div className="my-5 h-px bg-line" />
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="new-password" className="field-label">{t.profile.newPassword}</label>
                   <input
-                    id={`profile-${f.name}`}
-                    name={f.name}
-                    type={f.type ?? "text"}
-                    defaultValue={f.value}
-                    disabled={f.disabled}
-                    className={clsx("field", f.disabled && "cursor-not-allowed bg-slate-50 text-slate-500")}
+                    id="new-password"
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    minLength={8}
+                    required
+                    placeholder="••••••••"
+                    className="field"
                   />
                 </div>
-              ))}
-            </div>
-            <div className="mt-7 flex justify-end">
-              <button id="save-profile" type="submit" disabled={saving} className="btn-primary h-11 px-6">
-                <Check className="size-4" strokeWidth={2.5} /> {t.common.saveChanges}
-              </button>
-            </div>
-          </form>
-
-          {/* Workspace preferences */}
-          <section className="card animate-slide-up p-5 sm:p-6" style={{ animationDelay: "120ms" }}>
-            <h2 className="text-lg font-bold text-slate-900">{t.profile.workspacePrefs}</h2>
-            <p className="mt-1 text-xs text-slate-500">{t.profile.workspacePrefsSub}</p>
-            <div className="my-5 h-px bg-line" />
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold text-slate-900">{t.profile.emailNotif}</p>
-                <p className="mt-0.5 text-xs text-slate-500">{t.profile.emailNotifSub}</p>
+                <div>
+                  <label htmlFor="confirm-password" className="field-label">{t.profile.confirmPassword}</label>
+                  <input
+                    id="confirm-password"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    minLength={8}
+                    required
+                    placeholder="••••••••"
+                    className="field"
+                  />
+                </div>
               </div>
-              <Toggle
-                id="email-notifications"
-                label={t.profile.emailNotif}
-                checked={prefs.emailNotifications}
-                onChange={async (v) => {
-                  const err = await savePreferences({ ...prefs, emailNotifications: v });
-                  if (err) toast(err, "error");
-                }}
-              />
-            </div>
-          </section>
+              <div className="mt-7 flex justify-end">
+                <button type="submit" disabled={updatingPw} className="btn-primary h-11 px-6">
+                  {updatingPw ? <Loader2 className="size-4 animate-spin" /> : <Lock className="size-4" />}
+                  {t.profile.updatePassword}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {tab === "notifications" && (
+            <section className="card animate-slide-up p-5 sm:p-6">
+              <h2 className="text-lg font-bold text-slate-900">{t.profile.notifTitle}</h2>
+              <p className="mt-1 text-xs text-slate-500">{t.profile.notifSub}</p>
+              <div className="my-5 h-px bg-line" />
+              <div className="divide-y divide-line">
+                {(
+                  [
+                    { key: "emailNotifications", title: t.profile.emailNotif, sub: t.profile.emailNotifSub },
+                    { key: "notifyDamage", title: t.profile.notifDamage, sub: t.profile.notifDamageSub },
+                    { key: "notifyReview", title: t.profile.notifReview, sub: t.profile.notifReviewSub },
+                    { key: "weeklySummary", title: t.profile.notifWeekly, sub: t.profile.notifWeeklySub },
+                  ] as const
+                ).map((item) => (
+                  <div key={item.key} className="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0">
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">{item.title}</p>
+                      <p className="mt-0.5 text-xs text-slate-500">{item.sub}</p>
+                    </div>
+                    <Toggle
+                      id={`pref-${item.key}`}
+                      label={item.title}
+                      checked={prefs[item.key]}
+                      onChange={(v) => togglePref(item.key, v)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {tab === "preferences" && (
+            <section className="card animate-slide-up p-5 sm:p-6">
+              <h2 className="text-lg font-bold text-slate-900">{t.profile.prefsTitle}</h2>
+              <p className="mt-1 text-xs text-slate-500">{t.profile.prefsSub}</p>
+              <div className="my-5 h-px bg-line" />
+              <div className="divide-y divide-line">
+                <div className="flex items-center justify-between gap-4 pb-4">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">{t.common.language}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">{t.profile.languageSub}</p>
+                  </div>
+                  <LanguageSwitcher />
+                </div>
+                <div className="flex items-center justify-between gap-4 pt-4">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">{t.profile.compact}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">{t.profile.compactSub}</p>
+                  </div>
+                  <Toggle
+                    id="pref-compactTables"
+                    label={t.profile.compact}
+                    checked={prefs.compactTables}
+                    onChange={(v) => togglePref("compactTables", v)}
+                  />
+                </div>
+              </div>
+            </section>
+          )}
         </div>
       </div>
     </>

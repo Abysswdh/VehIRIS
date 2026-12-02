@@ -150,7 +150,7 @@ export interface InspectionDetail {
   type: InspectionType;
   status: InspectionStatus;
   inspectorName: string | null;
-  photos: { id: string; name: string; url: string }[];
+  photos: { id: string; name: string; url: string; storagePath: string }[];
   findings: DetailFinding[];
 }
 
@@ -214,7 +214,12 @@ export async function getInspectionDetail(code: string): Promise<InspectionDetai
     inspectorName: row.profiles?.full_name ?? null,
     photos: photoRows
       .filter((p) => urlByPath.has(p.storage_path))
-      .map((p) => ({ id: p.id, name: p.original_name, url: urlByPath.get(p.storage_path)! })),
+      .map((p) => ({
+        id: p.id,
+        name: p.original_name,
+        url: urlByPath.get(p.storage_path)!,
+        storagePath: p.storage_path,
+      })),
     findings: (row.damage_findings ?? [])
       .map((f) => {
         const b = f.bbox;

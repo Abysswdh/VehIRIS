@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import clsx from "clsx";
-import { ArrowLeft, Check, CheckCircle2, FileDown, Loader2, X } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, FileDown, Loader2, Trash2, X } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pill, StatusPill, useTypeLabel } from "@/components/ui/Badges";
 import { toast } from "@/components/ui/Toaster";
@@ -71,6 +71,22 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
     if (error) return toast(error.message, "error");
     setStatus("completed");
     toast(t.detail.completedToast);
+    router.refresh();
+  };
+
+  const removeInspection = async () => {
+    if (locked || !window.confirm(t.detail.deleteConfirm)) return;
+    setBusy("delete");
+    const supabase = createClient();
+    const paths = data.photos.map((p) => p.storagePath).filter(Boolean);
+    if (paths.length) {
+      await supabase.storage.from("inspection-photos").remove(paths);
+    }
+    const { error } = await supabase.from("inspections").delete().eq("id", data.dbId);
+    setBusy(null);
+    if (error) return toast(error.message, "error");
+    toast(t.detail.deletedToast);
+    router.push("/inspections");
     router.refresh();
   };
 
@@ -312,10 +328,21 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
                 <FileDown className="size-4" /> {t.detail.exportPdf}
               </button>
               {!locked && (
-                <button type="button" onClick={complete} disabled={busy === "complete"} className="btn-primary h-11 px-5">
-                  {busy === "complete" ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
-                  {t.detail.complete}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={removeInspection}
+                    disabled={busy === "delete"}
+                    className="btn-outline h-11 px-4 text-brand-600 hover:border-brand-200 hover:bg-brand-50"
+                  >
+                    {busy === "delete" ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+                    {t.detail.deleteBtn}
+                  </button>
+                  <button type="button" onClick={complete} disabled={busy === "complete"} className="btn-primary h-11 px-5">
+                    {busy === "complete" ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
+                    {t.detail.complete}
+                  </button>
+                </>
               )}
             </div>
           }
