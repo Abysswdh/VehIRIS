@@ -28,6 +28,7 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
   const [findings, setFindings] = useState(data.findings);
   const [status, setStatus] = useState(data.status);
   const [busy, setBusy] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
 
   const locked = status === "completed";
   const pending = findings.filter((f) => f.reviewStatus === "flagged").length;
@@ -75,38 +76,80 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
 
   const findingList = (items: DetailFinding[]) => (
     <ul className="mt-3 divide-y divide-line">
-      {items.map((f) => (
-        <li key={f.id} className={clsx("flex items-center gap-3 py-2 text-sm", f.reviewStatus === "dismissed" && "opacity-50")}>
-          <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: COLORS[f.damageType] }} />
-          <span className="font-medium text-slate-800">{damageLabel(f.damageType)}</span>
-          {f.confidence !== null && <span className="text-slate-500">{Math.round(f.confidence * 100)}%</span>}
-          <span className="ml-auto flex items-center gap-2">
-            {f.reviewStatus === "flagged" && !locked ? (
-              <span className="flex gap-1.5 print:hidden">
+      {items.map((f, idx) => {
+        const isActive = activeId === f.id;
+        return (
+          <li
+            key={f.id}
+            onMouseEnter={() => setActiveId(f.id)}
+            onMouseLeave={() => setActiveId((prev) => (prev === f.id ? null : prev))}
+            onClick={() => setActiveId((prev) => (prev === f.id ? null : f.id))}
+            className={clsx(
+              "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg px-2 py-2.5 text-sm transition-colors",
+              isActive && "bg-slate-50",
+              f.reviewStatus === "dismissed" && "opacity-60",
+            )}
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <span
+                className="grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold text-white"
+                style={{ background: COLORS[f.damageType] }}
+              >
+                {idx + 1}
+              </span>
+              <span className="font-semibold text-slate-800">{damageLabel(f.damageType)}</span>
+              {f.confidence !== null && (
+                <span className="text-xs font-medium text-slate-500 tabular-nums">{Math.round(f.confidence * 100)}%</span>
+              )}
+              {locked && (
+                <Pill tone={f.reviewStatus === "confirmed" ? "red" : f.reviewStatus === "dismissed" ? "slate" : "amber"}>
+                  {t.detail[f.reviewStatus]}
+                </Pill>
+              )}
+            </div>
+
+            {!locked && (
+              <div className="flex shrink-0 items-center gap-1.5 print:hidden" onClick={(e) => e.stopPropagation()}>
                 <button
                   type="button"
                   disabled={busy === f.id}
-                  onClick={() => review(f.id, "confirmed")}
-                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                  onClick={() => review(f.id, f.reviewStatus === "confirmed" ? "flagged" : "confirmed")}
+                  className={clsx(
+                    "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition",
+                    f.reviewStatus === "confirmed"
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
+                  )}
                 >
                   <Check className="size-3.5" /> {t.detail.confirm}
                 </button>
                 <button
                   type="button"
                   disabled={busy === f.id}
-                  onClick={() => review(f.id, "dismissed")}
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200"
+                  onClick={() => review(f.id, f.reviewStatus === "dismissed" ? "flagged" : "dismissed")}
+                  className={clsx(
+                    "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition",
+                    f.reviewStatus === "dismissed"
+                      ? "bg-slate-700 text-white shadow-sm"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200",
+                  )}
                 >
                   <X className="size-3.5" /> {t.detail.dismiss}
                 </button>
+              </div>
+            )}
+
+            {/* Print-only status badge when not locked */}
+            {!locked && (
+              <span className="hidden print:inline-flex">
+                <Pill tone={f.reviewStatus === "confirmed" ? "red" : f.reviewStatus === "dismissed" ? "slate" : "amber"}>
+                  {t.detail[f.reviewStatus]}
+                </Pill>
               </span>
-            ) : null}
-            <Pill tone={f.reviewStatus === "confirmed" ? "red" : f.reviewStatus === "dismissed" ? "slate" : "amber"} className={clsx(f.reviewStatus === "flagged" && !locked && "hidden print:inline-flex")}>
-              {t.detail[f.reviewStatus]}
-            </Pill>
-          </span>
-        </li>
-      ))}
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 
@@ -314,7 +357,13 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
             return (
               <section key={p.id} className="card min-w-0 p-4 print:break-inside-avoid">
                 <p className="mb-2 truncate text-sm font-semibold text-slate-900">{p.name}</p>
-                <PhotoOverlay url={p.url} name={p.name} findings={items} />
+                <PhotoOverlay
+                  url={p.url}
+                  name={p.name}
+                  findings={items}
+                  activeId={activeId}
+                  onSelect={(id) => setActiveId((prev) => (prev === id ? null : id))}
+                />
                 {items.length ? findingList(items) : <p className="mt-3 text-sm text-slate-500">{t.detail.noFindings}</p>}
               </section>
             );
@@ -358,8 +407,39 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
   );
 }
 
-function PhotoOverlay({ url, name, findings }: { url: string; name: string; findings: DetailFinding[] }) {
+function findingCenter(f: DetailFinding, size: { w: number; h: number } | null): [number, number] | null {
+  if (f.mask.length > 0 && f.mask[0].length > 0) {
+    let minX = 1, maxX = 0, minY = 1, maxY = 0;
+    for (const [x, y] of f.mask[0]) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    return [(minX + maxX) / 2, (minY + maxY) / 2];
+  }
+  if (f.bbox && size && size.w > 0 && size.h > 0) {
+    return [(f.bbox.x + f.bbox.w / 2) / size.w, (f.bbox.y + f.bbox.h / 2) / size.h];
+  }
+  return null;
+}
+
+function PhotoOverlay({
+  url,
+  name,
+  findings,
+  activeId,
+  onSelect,
+}: {
+  url: string;
+  name: string;
+  findings: DetailFinding[];
+  activeId: string | null;
+  onSelect: (id: string) => void;
+}) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const hasActiveInPhoto = Boolean(activeId && findings.some((f) => f.id === activeId));
+
   return (
     <div className="relative overflow-hidden rounded-lg bg-slate-100">
       {/* Plain <img> so the overlay matches the natural aspect ratio and prints reliably. */}
@@ -372,25 +452,71 @@ function PhotoOverlay({ url, name, findings }: { url: string; name: string; find
       />
       <svg aria-hidden="true" viewBox="0 0 1 1" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
         {findings
-          .filter((f) => f.reviewStatus !== "dismissed")
+          .filter((f) => f.reviewStatus !== "dismissed" || f.id === activeId)
           .map((f) => {
             const color = COLORS[f.damageType];
+            const isActive = f.id === activeId;
+            const fillOpacity = isActive ? 0.62 : hasActiveInPhoto ? 0.16 : 0.42;
+            const strokeWidth = isActive ? 3 : 1.5;
             const path = f.mask.map((ring) => `M ${ring.map(([x, y]) => `${x} ${y}`).join(" L ")} Z`).join(" ");
             if (path) {
               return (
-                <path key={f.id} d={path} fill={color} fillRule="evenodd" fillOpacity={0.45}
-                  stroke={color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+                <path
+                  key={f.id}
+                  d={path}
+                  fill={color}
+                  fillRule="evenodd"
+                  fillOpacity={fillOpacity}
+                  stroke={isActive ? "#ffffff" : color}
+                  strokeWidth={strokeWidth}
+                  vectorEffect="non-scaling-stroke"
+                />
               );
             }
             if (f.bbox && size) {
               return (
-                <rect key={f.id} x={f.bbox.x / size.w} y={f.bbox.y / size.h} width={f.bbox.w / size.w} height={f.bbox.h / size.h}
-                  fill="none" stroke={color} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+                <rect
+                  key={f.id}
+                  x={f.bbox.x / size.w}
+                  y={f.bbox.y / size.h}
+                  width={f.bbox.w / size.w}
+                  height={f.bbox.h / size.h}
+                  fill="none"
+                  stroke={isActive ? "#ffffff" : color}
+                  strokeWidth={isActive ? 3 : 2}
+                  vectorEffect="non-scaling-stroke"
+                />
               );
             }
             return null;
           })}
       </svg>
+
+      {/* Numbered pins matching the list rows below */}
+      {findings.map((f, idx) => {
+        if (f.reviewStatus === "dismissed" && f.id !== activeId) return null;
+        const center = findingCenter(f, size);
+        if (!center) return null;
+        const isActive = f.id === activeId;
+        return (
+          <button
+            key={f.id}
+            type="button"
+            onClick={() => onSelect(f.id)}
+            style={{
+              left: `${center[0] * 100}%`,
+              top: `${center[1] * 100}%`,
+              background: COLORS[f.damageType],
+            }}
+            className={clsx(
+              "absolute -translate-x-1/2 -translate-y-1/2 grid size-6 place-items-center rounded-full text-[11px] font-bold text-white shadow-md ring-2 ring-white transition-transform",
+              isActive ? "z-10 scale-125" : hasActiveInPhoto ? "opacity-50" : "hover:scale-110",
+            )}
+          >
+            {idx + 1}
+          </button>
+        );
+      })}
     </div>
   );
 }
