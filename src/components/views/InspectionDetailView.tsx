@@ -13,6 +13,7 @@ import { fmt, useI18n } from "@/lib/i18n";
 import { formatShortDate } from "@/lib/mock-data";
 import { createClient } from "@/lib/supabase/client";
 import type { DetailFinding, InspectionDetail, ReviewStatus } from "@/lib/supabase/queries";
+import type { Mask, MaskPoint } from "@/lib/damage-analysis";
 
 const COLORS: Record<DetailFinding["damageType"], string> = {
   scratch: "#f97316",
@@ -55,6 +56,7 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
   const addManualFinding = async (
     photoId: string,
     bbox: { x: number; y: number; w: number; h: number },
+    mask: Mask,
   ) => {
     setBusy("add-manual");
     const { data: created, error } = await createClient()
@@ -64,7 +66,7 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
         photo_id: photoId,
         damage_type: drawType,
         confidence: null,
-        bbox,
+        bbox: { ...bbox, mask },
         review_status: "confirmed",
         reviewed_by: profile.id,
         reviewed_at: new Date().toISOString(),
@@ -82,7 +84,7 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
       damageType: drawType,
       confidence: null,
       bbox,
-      mask: [],
+      mask,
       reviewStatus: "confirmed",
     };
     setFindings((prev) => [...prev, next]);
@@ -504,7 +506,7 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
                   activeId={activeId}
                   onSelect={(id) => setActiveId((prev) => (prev === id ? null : id))}
                   drawingType={isDrawing && !locked ? drawType : null}
-                  onDrawComplete={(bbox) => addManualFinding(p.id, bbox)}
+                  onDrawComplete={(bbox, mask) => addManualFinding(p.id, bbox, mask)}
                 />
                 {items.length ? findingList(items) : <p className="mt-3 text-sm text-slate-500">{t.detail.noFindings}</p>}
               </section>
@@ -566,6 +568,16 @@ function findingCenter(f: DetailFinding, size: { w: number; h: number } | null):
   return null;
 }
 
+function simplifyRing(points: MaskPoint[], maxPoints = 64): MaskPoint[] {
+  if (points.length <= maxPoints) return points;
+  const out: MaskPoint[] = [];
+  for (let i = 0; i < maxPoints; i++) {
+    const idx = Math.floor((i * points.length) / maxPoints);
+    out.push(points[idx]);
+  }
+  return out;
+}
+
 function PhotoOverlay({
   url,
   name,
@@ -581,20 +593,20 @@ function PhotoOverlay({
   activeId: string | null;
   onSelect: (id: string) => void;
   drawingType: "scratch" | "dent" | null;
-  onDrawComplete: (bbox: { x: number; y: number; w: number; h: number }) => void;
+  onDrawComplete: (bbox: { x: number; y: number; w: number; h: number }, mask: Mask) => void;
 }) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-  const [draft, setDraft] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-  const startRef = useRef<{ x: number; y: number } | null>(null);
+  const [stroke, setStroke] = useState<MaskPoint[]>([]);
+  const drawingRef = useRef(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const hasActiveInPhoto = Boolean(activeId && findings.some((f) => f.id === activeId));
 
-  const relPoint = (e: PointerEvent<HTMLDivElement>) => {
+  const relPoint = (e: PointerEvent<HTMLDivElement>): MaskPoint | null => {
     const rect = boxRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0 || rect.height === 0) return null;
-    const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
-    return { x, y };
+    const x = Math.round(Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)) * 1e5) / 1e5;
+    const y = Math.round(Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)) * 1e5) / 1e5;
+    return [x, y];
   };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -602,39 +614,51 @@ function PhotoOverlay({
     const pt = relPoint(e);
     if (!pt) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    startRef.current = pt;
-    setDraft({ x: pt.x, y: pt.y, w: 0, h: 0 });
+    drawingRef.current = true;
+    setStroke([pt]);
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (!drawingType || !startRef.current) return;
+    if (!drawingType || !drawingRef.current) return;
     const pt = relPoint(e);
     if (!pt) return;
-    const s = startRef.current;
-    setDraft({
-      x: Math.min(s.x, pt.x),
-      y: Math.min(s.y, pt.y),
-      w: Math.abs(pt.x - s.x),
-      h: Math.abs(pt.y - s.y),
+    setStroke((prev) => {
+      const last = prev[prev.length - 1];
+      // Skip micro-movements (< 0.4% of image) to keep the outline smooth.
+      if (last && Math.hypot(pt[0] - last[0], pt[1] - last[1]) < 0.004) return prev;
+      return [...prev, pt];
     });
   };
 
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
-    if (!drawingType || !startRef.current) return;
+    if (!drawingType || !drawingRef.current) return;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    const finalDraft = draft;
-    startRef.current = null;
-    setDraft(null);
-    if (finalDraft && finalDraft.w >= 0.02 && finalDraft.h >= 0.02 && size) {
-      onDrawComplete({
-        x: Math.round(finalDraft.x * size.w),
-        y: Math.round(finalDraft.y * size.h),
-        w: Math.round(finalDraft.w * size.w),
-        h: Math.round(finalDraft.h * size.h),
-      });
+    drawingRef.current = false;
+    const points = stroke;
+    setStroke([]);
+
+    if (points.length < 3 || !size) return;
+    let minX = 1, maxX = 0, minY = 1, maxY = 0;
+    for (const [x, y] of points) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
     }
+    if (maxX - minX < 0.015 || maxY - minY < 0.015) return;
+
+    const ring = simplifyRing(points, 64);
+    onDrawComplete(
+      {
+        x: Math.round(minX * size.w),
+        y: Math.round(minY * size.h),
+        w: Math.round((maxX - minX) * size.w),
+        h: Math.round((maxY - minY) * size.h),
+      },
+      [ring],
+    );
   };
 
   return (
@@ -699,15 +723,12 @@ function PhotoOverlay({
             return null;
           })}
 
-        {/* Live drag preview box while drawing */}
-        {draft && drawingType && (
-          <rect
-            x={draft.x}
-            y={draft.y}
-            width={draft.w}
-            height={draft.h}
+        {/* Live freehand lasso preview while drawing */}
+        {stroke.length >= 2 && drawingType && (
+          <path
+            d={`M ${stroke.map(([x, y]) => `${x} ${y}`).join(" L ")} Z`}
             fill={COLORS[drawingType]}
-            fillOpacity={0.25}
+            fillOpacity={0.3}
             stroke={COLORS[drawingType]}
             strokeWidth={2}
             strokeDasharray="6 4"
