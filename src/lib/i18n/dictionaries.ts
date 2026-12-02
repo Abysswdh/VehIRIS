@@ -34,7 +34,7 @@ const en = {
     newInspection: "New Inspection",
     history: "Inspection History",
     vehicles: "Fleet Vehicles",
-    profile: "Profile Settings",
+    profile: "Settings",
   },
   login: {
     portal: "Inspector Portal",
@@ -242,7 +242,7 @@ const en = {
     errHasInspections: "Cannot delete a vehicle that already has inspection records.",
   },
   profile: {
-    title: "Profile Settings",
+    title: "Settings",
     sub: "Manage inspector information and workspace preferences.",
     tabPersonal: "Personal Information",
     tabSecurity: "Account Security",
@@ -253,7 +253,7 @@ const en = {
     aboutTeam: "Development Team",
     aboutVersion: "Version",
     aboutInstitution: "Universitas Bina Nusantara Malang",
-    aboutGroup: "Group 1 · School of Computer Science",
+    aboutGroup: "Group 1 · Artificial Intelligence LEC LD20 · School of Computer Science",
     aboutCopyright: "© 2026 VehIRIS. All rights reserved.",
     accountStatus: "Account status",
     verified: "Verified",
@@ -336,7 +336,7 @@ const id: Dictionary = {
     newInspection: "Inspeksi Baru",
     history: "Riwayat Inspeksi",
     vehicles: "Armada Kendaraan",
-    profile: "Pengaturan Profil",
+    profile: "Pengaturan",
   },
   login: {
     portal: "Portal Inspektur",
@@ -544,7 +544,7 @@ const id: Dictionary = {
     errHasInspections: "Tidak dapat menghapus kendaraan yang sudah memiliki riwayat inspeksi.",
   },
   profile: {
-    title: "Pengaturan Profil",
+    title: "Pengaturan",
     sub: "Kelola informasi inspektur dan preferensi ruang kerja.",
     tabPersonal: "Informasi Pribadi",
     tabSecurity: "Keamanan Akun",
@@ -555,7 +555,7 @@ const id: Dictionary = {
     aboutTeam: "Tim Pengembang",
     aboutVersion: "Versi",
     aboutInstitution: "Universitas Bina Nusantara Malang",
-    aboutGroup: "Kelompok 1 · School of Computer Science",
+    aboutGroup: "Group 1 · Artificial Intelligence LEC LD20 · School of Computer Science",
     aboutCopyright: "© 2026 VehIRIS. Hak cipta dilindungi.",
     accountStatus: "Status akun",
     verified: "Terverifikasi",

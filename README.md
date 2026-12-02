@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  Version 1.0.0 · Universitas Bina Nusantara Malang (Group 1 · School of Computer Science)
+  Version 1.0.0 · Universitas Bina Nusantara Malang · Group 1 Artificial Intelligence LEC LD20
 </p>
 
 ---
@@ -114,11 +114,7 @@ See **[AI service setup](ai-service/README.md)** for local and hosted setup inst
 ---
 
 <p align="center">
-  <img alt="BINUS University School of Computer Science" src="./public/brand/binus-socs.png" height="64" />
-</p>
-
-<p align="center">
   <strong>Universitas Bina Nusantara Malang</strong><br />
-  Group 1 · School of Computer Science<br />
+  Group 1 · Artificial Intelligence LEC LD20 · School of Computer Science<br />
   <sub>© 2026 VehIRIS. All rights reserved.</sub>
 </p>

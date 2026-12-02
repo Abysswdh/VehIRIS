@@ -299,7 +299,7 @@ export function ProfileView() {
               <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
                 <div className="flex items-center gap-4">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/brand/binus-socs.png" alt="BINUS University School of Computer Science" className="h-14 w-auto" />
+                  <img src="/brand/binus-socs.png" alt="BINUS University School of Computer Science" className="h-20 w-auto" />
                   <div>
                     <p className="text-sm font-bold text-slate-900">{t.profile.aboutInstitution}</p>
                     <p className="text-xs text-slate-500">{t.profile.aboutGroup}</p>
