@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState, type PointerEvent } from "react";
 import clsx from "clsx";
-import { ArrowLeft, Check, CheckCircle2, FileDown, Loader2, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, FileDown, Loader2, Plus, Trash2, X } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pill, StatusPill, useTypeLabel } from "@/components/ui/Badges";
 import { toast } from "@/components/ui/Toaster";
@@ -29,6 +29,8 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
   const [status, setStatus] = useState(data.status);
   const [busy, setBusy] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [drawPhotoId, setDrawPhotoId] = useState<string | null>(null);
+  const [drawType, setDrawType] = useState<"scratch" | "dent">("scratch");
 
   const locked = status === "completed";
   const pending = findings.filter((f) => f.reviewStatus === "flagged").length;
@@ -48,6 +50,57 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
     setBusy(null);
     if (error) return toast(error.message, "error");
     setFindings((prev) => prev.map((f) => (f.id === id ? { ...f, reviewStatus: next } : f)));
+  };
+
+  const addManualFinding = async (
+    photoId: string,
+    bbox: { x: number; y: number; w: number; h: number },
+  ) => {
+    setBusy("add-manual");
+    const { data: created, error } = await createClient()
+      .from("damage_findings")
+      .insert({
+        inspection_id: data.dbId,
+        photo_id: photoId,
+        damage_type: drawType,
+        confidence: null,
+        bbox,
+        review_status: "confirmed",
+        reviewed_by: profile.id,
+        reviewed_at: new Date().toISOString(),
+      })
+      .select("id")
+      .single();
+    setBusy(null);
+    if (error || !created) {
+      toast(error?.message ?? "Could not add finding", "error");
+      return;
+    }
+    const next: DetailFinding = {
+      id: created.id,
+      photoId,
+      damageType: drawType,
+      confidence: null,
+      bbox,
+      mask: [],
+      reviewStatus: "confirmed",
+    };
+    setFindings((prev) => [...prev, next]);
+    setActiveId(created.id);
+    setDrawPhotoId(null);
+    toast(t.detail.manualAdded);
+    router.refresh();
+  };
+
+  const deleteManualFinding = async (id: string) => {
+    setBusy(id);
+    const { error } = await createClient().from("damage_findings").delete().eq("id", id);
+    setBusy(null);
+    if (error) return toast(error.message, "error");
+    setFindings((prev) => prev.filter((f) => f.id !== id));
+    setActiveId((prev) => (prev === id ? null : prev));
+    toast(t.detail.manualRemoved);
+    router.refresh();
   };
 
   const exportPdf = () => {
@@ -114,8 +167,10 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
                 {idx + 1}
               </span>
               <span className="font-semibold text-slate-800">{damageLabel(f.damageType)}</span>
-              {f.confidence !== null && (
+              {f.confidence !== null ? (
                 <span className="text-xs font-medium text-slate-500 tabular-nums">{Math.round(f.confidence * 100)}%</span>
+              ) : (
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">{t.detail.manual}</span>
               )}
               {locked && (
                 <Pill tone={f.reviewStatus === "confirmed" ? "red" : f.reviewStatus === "dismissed" ? "slate" : "amber"}>
@@ -126,32 +181,45 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
 
             {!locked && (
               <div className="flex shrink-0 items-center gap-1.5 print:hidden" onClick={(e) => e.stopPropagation()}>
-                <button
-                  type="button"
-                  disabled={busy === f.id}
-                  onClick={() => review(f.id, f.reviewStatus === "confirmed" ? "flagged" : "confirmed")}
-                  className={clsx(
-                    "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition",
-                    f.reviewStatus === "confirmed"
-                      ? "bg-emerald-600 text-white shadow-sm"
-                      : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
-                  )}
-                >
-                  <Check className="size-3.5" /> {t.detail.confirm}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy === f.id}
-                  onClick={() => review(f.id, f.reviewStatus === "dismissed" ? "flagged" : "dismissed")}
-                  className={clsx(
-                    "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition",
-                    f.reviewStatus === "dismissed"
-                      ? "bg-slate-700 text-white shadow-sm"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200",
-                  )}
-                >
-                  <X className="size-3.5" /> {t.detail.dismiss}
-                </button>
+                {f.confidence === null ? (
+                  <button
+                    type="button"
+                    disabled={busy === f.id}
+                    onClick={() => deleteManualFinding(f.id)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-brand-50 hover:text-brand-600"
+                  >
+                    <Trash2 className="size-3.5" /> {t.detail.deleteBtn}
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy === f.id}
+                      onClick={() => review(f.id, f.reviewStatus === "confirmed" ? "flagged" : "confirmed")}
+                      className={clsx(
+                        "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition",
+                        f.reviewStatus === "confirmed"
+                          ? "bg-emerald-600 text-white shadow-sm"
+                          : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
+                      )}
+                    >
+                      <Check className="size-3.5" /> {t.detail.confirm}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy === f.id}
+                      onClick={() => review(f.id, f.reviewStatus === "dismissed" ? "flagged" : "dismissed")}
+                      className={clsx(
+                        "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition",
+                        f.reviewStatus === "dismissed"
+                          ? "bg-slate-700 text-white shadow-sm"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200",
+                      )}
+                    >
+                      <X className="size-3.5" /> {t.detail.dismiss}
+                    </button>
+                  </>
+                )}
               </div>
             )}
 
@@ -298,7 +366,7 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
                       </span>
                     </td>
                     <td className="px-2.5 py-2 tabular-nums text-slate-600">
-                      {f.confidence !== null ? `${Math.round(f.confidence * 100)}%` : "-"}
+                      {f.confidence !== null ? `${Math.round(f.confidence * 100)}%` : t.detail.manual}
                     </td>
                     <td className="px-2.5 py-2 text-right">
                       <Pill tone={f.reviewStatus === "confirmed" ? "red" : f.reviewStatus === "dismissed" ? "slate" : "amber"}>
@@ -381,15 +449,62 @@ export function InspectionDetailView({ data }: { data: InspectionDetail }) {
         <div className="mt-3 grid gap-5 lg:grid-cols-2 print:grid-cols-2">
           {data.photos.map((p) => {
             const items = findings.filter((f) => f.photoId === p.id);
+            const isDrawing = drawPhotoId === p.id;
             return (
               <section key={p.id} className="card min-w-0 p-4 print:break-inside-avoid">
-                <p className="mb-2 truncate text-sm font-semibold text-slate-900">{p.name}</p>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="truncate text-sm font-semibold text-slate-900">{p.name}</p>
+                  {!locked && (
+                    <button
+                      type="button"
+                      disabled={busy === "add-manual"}
+                      onClick={() => setDrawPhotoId(isDrawing ? null : p.id)}
+                      className={clsx(
+                        "inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition print:hidden",
+                        isDrawing
+                          ? "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                          : "bg-brand-50 text-brand-600 hover:bg-brand-100",
+                      )}
+                    >
+                      {isDrawing ? <X className="size-3.5" /> : <Plus className="size-3.5" />}
+                      {isDrawing ? t.common.cancel : t.detail.addFinding}
+                    </button>
+                  )}
+                </div>
+
+                {isDrawing && !locked && (
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50/50 px-3 py-2 text-xs print:hidden">
+                    <div className="flex items-center gap-1.5">
+                      {(["scratch", "dent"] as const).map((kind) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          onClick={() => setDrawType(kind)}
+                          className={clsx(
+                            "rounded-lg px-2.5 py-1 font-semibold transition",
+                            drawType === kind
+                              ? kind === "scratch"
+                                ? "bg-orange-500 text-white"
+                                : "bg-emerald-600 text-white"
+                              : "bg-white text-slate-600 hover:bg-slate-100",
+                          )}
+                        >
+                          {kind === "scratch" ? t.dashboard.scratch : t.dashboard.dent}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="text-[11px] font-medium text-slate-600">{t.detail.drawHint}</span>
+                  </div>
+                )}
+
                 <PhotoOverlay
                   url={p.url}
                   name={p.name}
                   findings={items}
                   activeId={activeId}
                   onSelect={(id) => setActiveId((prev) => (prev === id ? null : id))}
+                  drawingType={isDrawing && !locked ? drawType : null}
+                  onDrawComplete={(bbox) => addManualFinding(p.id, bbox)}
                 />
                 {items.length ? findingList(items) : <p className="mt-3 text-sm text-slate-500">{t.detail.noFindings}</p>}
               </section>
@@ -457,24 +572,89 @@ function PhotoOverlay({
   findings,
   activeId,
   onSelect,
+  drawingType,
+  onDrawComplete,
 }: {
   url: string;
   name: string;
   findings: DetailFinding[];
   activeId: string | null;
   onSelect: (id: string) => void;
+  drawingType: "scratch" | "dent" | null;
+  onDrawComplete: (bbox: { x: number; y: number; w: number; h: number }) => void;
 }) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [draft, setDraft] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const startRef = useRef<{ x: number; y: number } | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const hasActiveInPhoto = Boolean(activeId && findings.some((f) => f.id === activeId));
 
+  const relPoint = (e: PointerEvent<HTMLDivElement>) => {
+    const rect = boxRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0) return null;
+    const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+    return { x, y };
+  };
+
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (!drawingType) return;
+    const pt = relPoint(e);
+    if (!pt) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    startRef.current = pt;
+    setDraft({ x: pt.x, y: pt.y, w: 0, h: 0 });
+  };
+
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!drawingType || !startRef.current) return;
+    const pt = relPoint(e);
+    if (!pt) return;
+    const s = startRef.current;
+    setDraft({
+      x: Math.min(s.x, pt.x),
+      y: Math.min(s.y, pt.y),
+      w: Math.abs(pt.x - s.x),
+      h: Math.abs(pt.y - s.y),
+    });
+  };
+
+  const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    if (!drawingType || !startRef.current) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    const finalDraft = draft;
+    startRef.current = null;
+    setDraft(null);
+    if (finalDraft && finalDraft.w >= 0.02 && finalDraft.h >= 0.02 && size) {
+      onDrawComplete({
+        x: Math.round(finalDraft.x * size.w),
+        y: Math.round(finalDraft.y * size.h),
+        w: Math.round(finalDraft.w * size.w),
+        h: Math.round(finalDraft.h * size.h),
+      });
+    }
+  };
+
   return (
-    <div className="relative overflow-hidden rounded-lg bg-slate-100">
+    <div
+      ref={boxRef}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      className={clsx(
+        "relative overflow-hidden rounded-lg bg-slate-100",
+        drawingType && "cursor-crosshair touch-none select-none ring-2 ring-brand-500",
+      )}
+    >
       {/* Plain <img> so the overlay matches the natural aspect ratio and prints reliably. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={url}
         alt={name}
-        className="block h-auto w-full"
+        draggable={false}
+        className="block h-auto w-full select-none"
         onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
       />
       <svg aria-hidden="true" viewBox="0 0 1 1" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
@@ -508,7 +688,8 @@ function PhotoOverlay({
                   y={f.bbox.y / size.h}
                   width={f.bbox.w / size.w}
                   height={f.bbox.h / size.h}
-                  fill="none"
+                  fill={color}
+                  fillOpacity={isActive ? 0.4 : hasActiveInPhoto ? 0.1 : 0.25}
                   stroke={isActive ? "#ffffff" : color}
                   strokeWidth={isActive ? 3 : 2}
                   vectorEffect="non-scaling-stroke"
@@ -517,33 +698,50 @@ function PhotoOverlay({
             }
             return null;
           })}
+
+        {/* Live drag preview box while drawing */}
+        {draft && drawingType && (
+          <rect
+            x={draft.x}
+            y={draft.y}
+            width={draft.w}
+            height={draft.h}
+            fill={COLORS[drawingType]}
+            fillOpacity={0.25}
+            stroke={COLORS[drawingType]}
+            strokeWidth={2}
+            strokeDasharray="6 4"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
       </svg>
 
       {/* Numbered pins matching the list rows below */}
-      {findings.map((f, idx) => {
-        if (f.reviewStatus === "dismissed" && f.id !== activeId) return null;
-        const center = findingCenter(f, size);
-        if (!center) return null;
-        const isActive = f.id === activeId;
-        return (
-          <button
-            key={f.id}
-            type="button"
-            onClick={() => onSelect(f.id)}
-            style={{
-              left: `${center[0] * 100}%`,
-              top: `${center[1] * 100}%`,
-              background: COLORS[f.damageType],
-            }}
-            className={clsx(
-              "absolute -translate-x-1/2 -translate-y-1/2 grid size-6 place-items-center rounded-full text-[11px] font-bold text-white shadow-md ring-2 ring-white transition-transform",
-              isActive ? "z-10 scale-125" : hasActiveInPhoto ? "opacity-50" : "hover:scale-110",
-            )}
-          >
-            {idx + 1}
-          </button>
-        );
-      })}
+      {!drawingType &&
+        findings.map((f, idx) => {
+          if (f.reviewStatus === "dismissed" && f.id !== activeId) return null;
+          const center = findingCenter(f, size);
+          if (!center) return null;
+          const isActive = f.id === activeId;
+          return (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => onSelect(f.id)}
+              style={{
+                left: `${center[0] * 100}%`,
+                top: `${center[1] * 100}%`,
+                background: COLORS[f.damageType],
+              }}
+              className={clsx(
+                "absolute -translate-x-1/2 -translate-y-1/2 grid size-6 place-items-center rounded-full text-[11px] font-bold text-white shadow-md ring-2 ring-white transition-transform",
+                isActive ? "z-10 scale-125" : hasActiveInPhoto ? "opacity-50" : "hover:scale-110",
+              )}
+            >
+              {idx + 1}
+            </button>
+          );
+        })}
     </div>
   );
 }
