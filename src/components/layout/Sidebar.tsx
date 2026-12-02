@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import clsx from "clsx";
-import { Clock3, LayoutGrid, LogOut, ScanLine, UserRound, X } from "lucide-react";
+import { CarFront, Clock3, LayoutGrid, LogOut, ScanLine, UserRound, X } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { useI18n } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/client";
@@ -12,6 +12,7 @@ export const navItems = [
   { href: "/dashboard", key: "dashboard", icon: LayoutGrid },
   { href: "/inspections/new", key: "newInspection", icon: ScanLine },
   { href: "/inspections", key: "history", icon: Clock3 },
+  { href: "/vehicles", key: "vehicles", icon: CarFront },
   { href: "/profile", key: "profile", icon: UserRound },
 ] as const;
 

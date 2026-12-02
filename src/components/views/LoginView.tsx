@@ -72,7 +72,7 @@ export function LoginView() {
         <div className="relative z-10 flex items-center justify-between">
           <div>
             <Logo tone="dark" className="h-[32px] sm:h-[36px]" priority />
-            <p className="mt-1 text-[10px] font-semibold tracking-[0.16em] text-slate-400 uppercase sm:text-[11px]">
+            <p className="mt-1.5 text-xs font-medium text-slate-400">
               {t.common.fullTagline}
             </p>
           </div>

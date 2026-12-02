@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { AppShell } from "@/components/layout/AppShell";
 import { ProfileProvider, type AuthenticatedProfile } from "@/components/providers/ProfileProvider";
 import { createClient } from "@/lib/supabase/server";
@@ -15,6 +16,7 @@ const defaultPreferences: Preferences = {
 export const instant = false;
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  await connection();
   const supabase = await createClient();
   const {
     data: { user },

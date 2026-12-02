@@ -140,7 +140,7 @@ function HistoryContent({
                   <td className="px-4 py-3"><FindingsText count={r.findings} /></td>
                   <td className="px-4 py-3"><StatusPill status={r.status} className="min-w-[84px]" /></td>
                   <td className="px-4 py-3 text-right">
-                    <Link href={`/inspections?q=${r.id}`} className="btn-outline px-4 py-1.5">{t.common.view}</Link>
+                    <Link href={`/inspections/${r.id}`} className="btn-outline px-4 py-1.5">{t.common.view}</Link>
                   </td>
                 </tr>
               ))}

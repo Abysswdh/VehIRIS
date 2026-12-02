@@ -197,7 +197,7 @@ function RecentInspections({ rows }: { rows: InspectionRecord[] }) {
                 </td>
                 <td className="py-3.5 pr-5 text-right sm:pr-6">
                   <Link
-                    href={`/inspections?q=${r.id}`}
+                    href={`/inspections/${r.id}`}
                     className="group inline-flex items-center gap-1 text-xs font-bold text-brand-600 hover:text-brand-700"
                   >
                     {t.common.view}

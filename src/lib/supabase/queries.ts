@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import type { Inspection, InspectionStatus, InspectionType } from "@/lib/mock-data";
+import type { Mask } from "@/lib/damage-analysis";
 
 export interface InspectionRecord extends Inspection {
   dbId: string;
@@ -80,6 +81,12 @@ export interface VehicleRecord {
   plate: string;
 }
 
+export interface VehicleWithStats extends VehicleRecord {
+  inspectionCount: number;
+  lastInspectionCode: string | null;
+  lastInspectedAt: string | null;
+}
+
 export async function getVehicles(): Promise<VehicleRecord[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -89,6 +96,137 @@ export async function getVehicles(): Promise<VehicleRecord[]> {
 
   if (error || !data) return [];
   return data;
+}
+
+export async function getVehiclesWithStats(): Promise<VehicleWithStats[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("vehicles")
+    .select("id, model, plate, inspections(code, inspected_at)")
+    .order("created_at", { ascending: false });
+
+  if (error || !data) return [];
+  type RawRow = {
+    id: string;
+    model: string;
+    plate: string;
+    inspections: { code: string; inspected_at: string }[] | null;
+  };
+  return (data as unknown as RawRow[]).map((v) => {
+    const sorted = [...(v.inspections ?? [])].sort((a, b) => b.inspected_at.localeCompare(a.inspected_at));
+    return {
+      id: v.id,
+      model: v.model,
+      plate: v.plate,
+      inspectionCount: sorted.length,
+      lastInspectionCode: sorted[0]?.code ?? null,
+      lastInspectedAt: sorted[0] ? toLocalIso(sorted[0].inspected_at) : null,
+    };
+  });
+}
+
+export type ReviewStatus = "flagged" | "confirmed" | "dismissed";
+
+export interface DetailFinding {
+  id: string;
+  photoId: string | null;
+  damageType: "scratch" | "dent" | "other";
+  confidence: number | null;
+  bbox: { x: number; y: number; w: number; h: number } | null;
+  mask: Mask;
+  reviewStatus: ReviewStatus;
+}
+
+export interface InspectionDetail {
+  dbId: string;
+  code: string;
+  vehicle: string;
+  plate: string;
+  date: string;
+  type: InspectionType;
+  status: InspectionStatus;
+  inspectorName: string | null;
+  photos: { id: string; name: string; url: string }[];
+  findings: DetailFinding[];
+}
+
+interface RawDetailRow {
+  id: string;
+  code: string;
+  inspected_at: string;
+  type: InspectionType;
+  status: InspectionStatus;
+  vehicles: { model: string; plate: string } | null;
+  profiles: { full_name: string } | null;
+  inspection_photos: { id: string; storage_path: string; original_name: string; uploaded_at: string }[] | null;
+  damage_findings:
+    | {
+        id: string;
+        photo_id: string | null;
+        damage_type: DetailFinding["damageType"];
+        confidence: number | null;
+        bbox: { x?: unknown; y?: unknown; w?: unknown; h?: unknown; mask?: unknown } | null;
+        review_status: ReviewStatus;
+      }[]
+    | null;
+}
+
+export async function getInspectionDetail(code: string): Promise<InspectionDetail | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("inspections")
+    .select(
+      "id, code, inspected_at, type, status, vehicles(model, plate), profiles(full_name), " +
+        "inspection_photos(id, storage_path, original_name, uploaded_at), " +
+        "damage_findings(id, photo_id, damage_type, confidence, bbox, review_status)",
+    )
+    .eq("code", code)
+    .maybeSingle();
+
+  if (error || !data) return null;
+  const row = data as unknown as RawDetailRow;
+
+  const photoRows = [...(row.inspection_photos ?? [])].sort((a, b) => a.uploaded_at.localeCompare(b.uploaded_at));
+  const urlByPath = new Map<string, string>();
+  if (photoRows.length) {
+    const { data: signed } = await supabase.storage
+      .from("inspection-photos")
+      .createSignedUrls(photoRows.map((p) => p.storage_path), 3600);
+    for (const s of signed ?? []) {
+      if (s.path && s.signedUrl) urlByPath.set(s.path, s.signedUrl);
+    }
+  }
+
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+  return {
+    dbId: row.id,
+    code: row.code,
+    vehicle: row.vehicles?.model ?? "Unknown Vehicle",
+    plate: row.vehicles?.plate ?? "-",
+    date: toLocalIso(row.inspected_at),
+    type: row.type,
+    status: row.status,
+    inspectorName: row.profiles?.full_name ?? null,
+    photos: photoRows
+      .filter((p) => urlByPath.has(p.storage_path))
+      .map((p) => ({ id: p.id, name: p.original_name, url: urlByPath.get(p.storage_path)! })),
+    findings: (row.damage_findings ?? [])
+      .map((f) => {
+        const b = f.bbox;
+        const x = num(b?.x), y = num(b?.y), w = num(b?.w), h = num(b?.h);
+        return {
+          id: f.id,
+          photoId: f.photo_id,
+          damageType: f.damage_type,
+          confidence: f.confidence,
+          bbox: x !== null && y !== null && w !== null && h !== null ? { x, y, w, h } : null,
+          mask: Array.isArray(b?.mask) ? (b.mask as Mask) : [],
+          reviewStatus: f.review_status,
+        };
+      })
+      .sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0)),
+  };
 }
 
 export async function getInspections(): Promise<InspectionRecord[]> {
